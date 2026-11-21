@@ -21,12 +21,18 @@ enum NotchAppFullscreen {
     static func coveredDisplays(windows: [WindowInfo], frontmostPID: pid_t?, ownPID: pid_t,
                                 displays: [CGDirectDisplayID: CGRect]) -> Set<CGDirectDisplayID> {
         guard let frontmostPID, frontmostPID != ownPID else { return [] }
-        let raised = windows.filter { $0.ownerPID == frontmostPID && $0.layer > 0 && $0.alpha > 0 }
+        // The window a dragged file or image is drawn in covers the display
+        // too; it is no full-screen app.
+        let raised = windows.filter {
+            $0.ownerPID == frontmostPID && $0.layer > 0 && $0.alpha > 0 && $0.layer != draggingLayer
+        }
         guard !raised.isEmpty else { return [] }
         return Set(displays.compactMap { id, frame in
             raised.contains { covers($0.bounds, frame) } ? id : nil
         })
     }
+
+    static let draggingLayer = Int(CGWindowLevelForKey(.draggingWindow))
 
     /// Allows a point of rounding on each edge.
     static func covers(_ window: CGRect, _ display: CGRect) -> Bool {

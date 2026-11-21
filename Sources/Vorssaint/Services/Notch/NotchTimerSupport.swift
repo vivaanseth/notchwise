@@ -343,3 +343,17 @@ enum NotchTimerSupport {
         min(working > 1 ? 11 : 14, max(8, height - NotchLayout.compactEdgeGap * 2 - 4))
     }
 }
+
+/// How a Pomodoro setting's stepper moves: minutes one at a time up to ten
+/// and by five past it, landing on whole fives; counts one at a time.
+enum NotchPomodoroStep {
+    static func up(_ value: Int, isDuration: Bool, range: ClosedRange<Int>) -> Int {
+        let next = !isDuration || value < 10 ? value + 1 : (value / 5 + 1) * 5
+        return min(range.upperBound, max(range.lowerBound, next))
+    }
+
+    static func down(_ value: Int, isDuration: Bool, range: ClosedRange<Int>) -> Int {
+        let next = !isDuration || value <= 10 ? value - 1 : (value - 1) / 5 * 5
+        return min(range.upperBound, max(range.lowerBound, next))
+    }
+}

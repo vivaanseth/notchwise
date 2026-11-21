@@ -118,7 +118,9 @@ final class NotchService: ObservableObject {
     @Published private(set) var shortcutRegistrationFailed = false
     private let hotkey = QuickToolHotkey(id: 81)
     @Published private(set) var peeking = false
-    @Published private(set) var dragPlaceholder = false
+    @Published private(set) var dragPlaceholder = false {
+        didSet { if dragPlaceholder != oldValue { NotchDragTrace.record("placeholder \(dragPlaceholder)") } }
+    }
     @Published private(set) var choosingFileDropDestination = false
     @Published private(set) var targetsMediaDrop = false
     @Published private(set) var selectedMetric: MetricDetailKind?
@@ -2184,6 +2186,7 @@ final class NotchService: ObservableObject {
     }
 
     func fileDragChanged(_ active: Bool, internalDrag: Bool = false) {
+        if !active || !dragPlaceholder { NotchDragTrace.record("fileDragChanged active=\(active) internal=\(internalDrag)") }
         guard running, !suspended, internalDrag || NotchSupport.routesShelf() else { return }
         let wasHeld = heldDrag
         heldDrag = active && internalDrag
@@ -3753,6 +3756,9 @@ final class NotchService: ObservableObject {
     /// Only a change reevaluates the island, so a steady game costs one
     /// window list read per second.
     private func readAppFullscreen() {
+        // A drag in progress draws over the whole display for a moment; the
+        // next reading after the button is let go decides.
+        guard NSEvent.pressedMouseButtons & 1 == 0 else { return }
         let covered = NotchAppFullscreen.coveredDisplays()
         guard covered != appFullscreenDisplays else { return }
         appFullscreenDisplays = covered
@@ -5406,5 +5412,27 @@ extension NotchService {
 extension NSScreen {
     var notchDisplayID: CGDirectDisplayID {
         (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+}
+
+/// A developer trace of the island's drop area, written only while
+/// `defaults write com.vorssaint.voiceos notchDragTrace -bool true` is set,
+/// to ~/Library/Logs/Vorssaint + VoiceOS/drag.log, with the calls that led
+/// to each change. It holds no file names or contents.
+enum NotchDragTrace {
+    static func record(_ event: String) {
+        guard UserDefaults.standard.bool(forKey: "notchDragTrace") else { return }
+        let stack = Thread.callStackSymbols.dropFirst(2).prefix(6)
+            .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(1).joined() }
+        let line = String(format: "%.3f ", ProcessInfo.processInfo.systemUptime) + event
+            + " button=\(CGEventSource.buttonState(.combinedSessionState, button: .left))"
+            + " <- " + stack.joined(separator: " <- ") + "\n"
+        let folder = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/Vorssaint + VoiceOS", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("drag.log")
+        if let handle = FileHandle(forWritingAtPath: file.path) {
+            handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
+        } else { try? Data(line.utf8).write(to: file) }
     }
 }

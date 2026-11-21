@@ -1095,6 +1095,17 @@ enum NotchTests {
                          "a long title beside an empty detail never stretches the island to one side")
             suite.expect(caption.preferredWings.widest <= 140,
                          "a new song's banner stays modest however long its title is")
+            let breaks = 1...60
+            suite.expect(NotchPomodoroStep.up(5, isDuration: true, range: breaks) == 6
+                         && NotchPomodoroStep.up(10, isDuration: true, range: breaks) == 15
+                         && NotchPomodoroStep.up(12, isDuration: true, range: breaks) == 15
+                         && NotchPomodoroStep.down(15, isDuration: true, range: breaks) == 10
+                         && NotchPomodoroStep.down(12, isDuration: true, range: breaks) == 10
+                         && NotchPomodoroStep.down(10, isDuration: true, range: breaks) == 9
+                         && NotchPomodoroStep.down(1, isDuration: true, range: breaks) == 1
+                         && NotchPomodoroStep.up(60, isDuration: true, range: breaks) == 60
+                         && NotchPomodoroStep.up(3, isDuration: false, range: 1...12) == 4,
+                         "the Pomodoro steppers move by minutes, then fives, and stay within their range")
         }
     }
 

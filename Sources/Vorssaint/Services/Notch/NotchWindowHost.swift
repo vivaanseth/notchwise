@@ -578,7 +578,10 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         missionControlFrameProbeCount += 1
         let probe = frameProbe ?? NotchFrameProbe(collectionBehavior: panel.collectionBehavior)
         frameProbe = probe
-        if probe.serverAnimatesFrames(level: panel.level, screen: currentGeometry.screen) {
+        // Mission Control itself is confirmed by the Dock; the window server
+        // still animating keeps the island hidden while it closes.
+        let animating = probe.serverAnimatesFrames(level: panel.level, screen: currentGeometry.screen)
+        if overviewWasVisible || animating {
             desktopReadings = 0
             guard !concealedForMissionControl else { panel.ignoresMouseEvents = true; return }
             concealedForMissionControl = true
@@ -812,7 +815,35 @@ private final class NotchFrameProbe {
     /// systems had Dock's overview window at layer 18. This is only a reason
     /// to run the frame probe, never a visibility decision by itself, and the
     /// size check leaves Stage Manager's strip out.
+    /// Mission Control, and not the Dock's other full-screen moments: the
+    /// same full-screen Dock window covers the display while a click on the
+    /// wallpaper moves the windows aside and while a file is dropped on the
+    /// desktop, and hiding the island for those made it blink.
     static func overviewIsVisible(on screen: CGRect) -> Bool {
+        guard dockCoversScreen(screen) else { return false }
+        let open = missionControlIsOpen()
+        NotchDragTrace.record("dock overview, mission control \(open)")
+        return open
+    }
+
+    /// While Mission Control is open the Dock offers it to accessibility as
+    /// a child named "mc". Without accessibility the island stays put.
+    static func missionControlIsOpen() -> Bool {
+        guard AXIsProcessTrusted(),
+              let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
+        else { return false }
+        var children: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(AXUIElementCreateApplication(dock.processIdentifier),
+                                            kAXChildrenAttribute as CFString, &children) == .success,
+              let elements = children as? [AXUIElement] else { return false }
+        return elements.contains { element in
+            var identifier: CFTypeRef?
+            AXUIElementCopyAttributeValue(element, kAXIdentifierAttribute as CFString, &identifier)
+            return identifier as? String == "mc"
+        }
+    }
+
+    private static func dockCoversScreen(_ screen: CGRect) -> Bool {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
                 as? [[String: Any]] else { return false }
         return windows.contains { window in

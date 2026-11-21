@@ -262,29 +262,57 @@ struct NotchTimerView: View {
         }
     }
 
+    /// A setting as its name over a stepper: the value between a minus and a
+    /// plus, which repeat while held, instead of a menu listing every value.
+    /// Minutes step one at a time up to ten and by five past it.
     private func readout(_ option: NotchPomodoroOption) -> some View {
         let value = binding(option)
         let title = title(option)
         let current = value.wrappedValue
-        return NotchMenuButton(title: title, items: option.range.map { choice in
-            NotchMenuItem(title: display(option, choice), checked: choice == current) { value.wrappedValue = choice }
-        }) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.tail)
-                HStack(spacing: 3) {
-                    Text(display(option, current))
-                        .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.orange)
-                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .semibold)).foregroundStyle(.secondary)
-                }
+        let range = option.range
+        let lower = NotchPomodoroStep.down(current, isDuration: option.isDuration, range: range)
+        let upper = NotchPomodoroStep.up(current, isDuration: option.isDuration, range: range)
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.system(size: 9.5, weight: .medium)).foregroundStyle(.secondary)
+                .lineLimit(1).truncationMode(.tail)
+            HStack(spacing: 4) {
+                stepButton("minus", enabled: lower != current) { value.wrappedValue = lower }
+                Text(display(option, current))
+                    .font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(.orange)
+                    .contentTransition(.numericText(value: Double(current)))
+                    .animation(NotchStyle.Motion.follow, value: current)
+                    .frame(minWidth: option.isDuration ? 30 : 14)
+                stepButton("plus", enabled: upper != current) { value.wrappedValue = upper }
             }
-            .padding(.horizontal, 4)
-            .frame(height: NotchLayout.timerSettingsRowHeight)
-            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
+        .frame(height: NotchLayout.timerSettingsRowHeight)
         .help(title)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
         .accessibilityValue(display(option, current))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value.wrappedValue = upper
+            case .decrement: value.wrappedValue = lower
+            @unknown default: break
+            }
+        }
+    }
+
+    private func stepButton(_ symbol: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(enabled ? NotchStyle.primary : NotchStyle.tertiary)
+                .frame(width: 18, height: 18)
+                .background(NotchStyle.control, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 9))
+        .buttonRepeatBehavior(.enabled)
+        .disabled(!enabled)
+        .accessibilityHidden(true)
     }
 
     private var timerMinutes: Binding<Int> {

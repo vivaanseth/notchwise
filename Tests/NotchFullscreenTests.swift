@@ -208,6 +208,8 @@ enum NotchFullscreenTests {
         suite.expect(covered([window(built)], front: 99).isEmpty,
                      "a full-screen game in the background does not hide the island")
         suite.expect(covered([window(built)], front: nil).isEmpty, "no frontmost app hides nothing")
+        suite.expect(covered([window(built, layer: Real.draggingLayer)]).isEmpty,
+                     "the window a dragged file is drawn in is no full-screen app")
         suite.expect(covered([window(built, pid: 7)], front: 7).isEmpty, "the island's own windows never count")
         suite.expect(covered([window(built, layer: 0)]).isEmpty,
                      "a normal window filling the display under an auto-hidden menu bar keeps the island")
