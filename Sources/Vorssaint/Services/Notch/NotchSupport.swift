@@ -139,7 +139,9 @@ enum NotchSilhouette: String, CaseIterable {
 }
 
 enum NotchSize: String, CaseIterable {
-    case compact, spacious, custom
+    /// About the size of a phone's open Dynamic Island: the player and a
+    /// short page, the rest scrolling inside it.
+    case small, compact, spacious, custom
 
     static let widthRange = 360.0...600.0
     static let heightRange = 260.0...640.0
@@ -284,11 +286,13 @@ enum NotchLayout {
     static let bottomInset: CGFloat = 16
     static var chromeHeight: CGFloat { headerHeight + spacing + bottomInset }
     /// The island stays a wide strip: pages scroll within the preset's budget.
+    static let smallContentHeight: CGFloat = 150
     static let compactContentHeight: CGFloat = 180
     static let spaciousContentHeight: CGFloat = 264
     /// Surfaces that are vertical by nature (the embedded app panel, a metric
     /// detail, a hosted utility) still get a readable page inside a preset.
     static let pageContentHeight: CGFloat = 320
+    static let smallPageContentHeight: CGFloat = 240
     static let rowSpacing: CGFloat = 10
     /// The home page's card row: the player's 56-point cover inside its padding.
     static let cardHeight: CGFloat = 80
@@ -475,6 +479,7 @@ enum NotchLayout {
 
     static func preferredWidth(_ layout: NotchSize, custom: CGFloat) -> CGFloat {
         switch layout {
+        case .small: return 400
         case .compact: return 480
         case .spacious: return 560
         case .custom: return custom
@@ -485,6 +490,7 @@ enum NotchLayout {
     /// the usual clearance; custom keeps the chosen height.
     static func nominalHeight(_ layout: NotchSize, custom: CGFloat) -> CGFloat {
         switch layout {
+        case .small: return nominalContentTop + chromeHeight + smallContentHeight
         case .compact: return nominalContentTop + chromeHeight + compactContentHeight
         case .spacious: return nominalContentTop + chromeHeight + spaciousContentHeight
         case .custom: return custom
@@ -2678,7 +2684,7 @@ struct NotchGeometry: Equatable {
         return compact
     }
     var musicStrip: CGSize {
-        let preferred = min(max(layout == .spacious ? 520 : 440, cameraWidth + 88, minimumCompactWidth), screen.width - 24)
+        let preferred = min(max(layout == .spacious ? 520 : layout == .small ? 400 : 440, cameraWidth + 88, minimumCompactWidth), screen.width - 24)
         let measuredRoom = compactSideRoom ?? 0
         let room = measuredRoom.isFinite ? max(0, measuredRoom).rounded(.down) : 0
         let wings = min(max(0, preferred - cameraWidth), room * 2)
@@ -2795,6 +2801,7 @@ struct NotchGeometry: Equatable {
     /// Content height available before a page needs to scroll.
     var contentBudget: CGFloat {
         switch layout {
+        case .small: return NotchLayout.smallContentHeight
         case .compact: return NotchLayout.compactContentHeight
         case .spacious: return NotchLayout.spaciousContentHeight
         case .custom: return max(0, customHeight - headerTopInset - headerChromeHeight)
@@ -2802,10 +2809,23 @@ struct NotchGeometry: Equatable {
     }
     /// Room a vertical surface gets: the budget, or a readable page where a
     /// preset's strip would leave it a few lines.
-    var pageBudget: CGFloat { layout == .custom ? contentBudget : max(contentBudget, NotchLayout.pageContentHeight) }
+    var pageBudget: CGFloat {
+        switch layout {
+        case .custom: return contentBudget
+        // The small island keeps vertical surfaces short too; they scroll.
+        case .small: return max(contentBudget, NotchLayout.smallPageContentHeight)
+        default: return max(contentBudget, NotchLayout.pageContentHeight)
+        }
+    }
     /// Lyrics and the queue open below the player; custom heights keep them
     /// within the chosen limit and the page swaps the player out instead.
-    var musicExtrasHeight: CGFloat { layout == .custom ? min(216, contentBudget) : 216 }
+    var musicExtrasHeight: CGFloat {
+        switch layout {
+        case .custom: return min(216, contentBudget)
+        case .small: return 160
+        default: return 216
+        }
+    }
     /// The camera's row the player starts with, which its cover tucks into;
     /// none where the island has no room beside a camera.
     var musicBandHeight: CGFloat { headerCameraGap > 0 ? headerRowHeight : 0 }

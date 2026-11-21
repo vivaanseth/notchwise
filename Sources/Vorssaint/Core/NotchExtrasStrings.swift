@@ -7,7 +7,7 @@ import Foundation
 /// equalizer and the island's hello.
 struct NotchExtrasStrings {
     enum Key: String, CaseIterable {
-        case liquidGlass, liquidGlassHint
+        case liquidGlass, liquidGlassHint, smallIsland
         case albumArt, albumArtHint, albumArtOff, albumArtBlurred, albumArtFullScreen
         case lockLyrics, lockLyricsHint, glassClock, clockFont, roundedFont, widgets, widgetsHint
         case preview, previewHint
@@ -23,6 +23,7 @@ struct NotchExtrasStrings {
         func text(_ key: Key) -> String { table[key] ?? fallback[key] ?? "" }
         liquidGlass = text(.liquidGlass)
         liquidGlassHint = text(.liquidGlassHint)
+        smallIsland = text(.smallIsland)
         albumArt = text(.albumArt)
         albumArtHint = text(.albumArtHint)
         albumArtOff = text(.albumArtOff)
@@ -69,6 +70,7 @@ struct NotchExtrasStrings {
 
     let liquidGlass: String
     let liquidGlassHint: String
+    let smallIsland: String
     let albumArt: String
     let albumArtHint: String
     let albumArtOff: String
@@ -115,6 +117,7 @@ struct NotchExtrasStrings {
     static let tables: [AppLanguage: [Key: String]] = [
         .enUS: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Small",
             .liquidGlassHint: "The open island bends what lies behind it, like glass. Allow Screen Recording to see your windows through it.",
             .albumArt: "Album art",
             .albumArtHint: "While a song plays, its cover takes the lock screen after a moment.",
@@ -151,6 +154,7 @@ struct NotchExtrasStrings {
         ],
         .ptBR: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Pequena",
             .liquidGlassHint: "A ilha aberta curva o que está atrás dela, como vidro. Permita a Gravação de Tela para ver suas janelas através dela.",
             .albumArt: "Capa do álbum",
             .albumArtHint: "Enquanto uma música toca, a capa ocupa a tela bloqueada depois de um instante.",
@@ -187,6 +191,7 @@ struct NotchExtrasStrings {
         ],
         .es: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Pequeña",
             .liquidGlassHint: "La isla abierta curva lo que hay detrás, como el vidrio. Permite la grabación de pantalla para ver tus ventanas a través de ella.",
             .albumArt: "Portada del álbum",
             .albumArtHint: "Mientras suena una canción, su portada ocupa la pantalla de bloqueo tras un momento.",
@@ -223,6 +228,7 @@ struct NotchExtrasStrings {
         ],
         .tr: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Küçük",
             .liquidGlassHint: "Açık ada, arkasındakini cam gibi büker. Pencerelerinizi içinden görmek için Ekran Kaydı’na izin verin.",
             .albumArt: "Albüm kapağı",
             .albumArtHint: "Bir şarkı çalarken kapağı kısa bir süre sonra kilitli ekranı kaplar.",
@@ -259,6 +265,7 @@ struct NotchExtrasStrings {
         ],
         .ru: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Маленький",
             .liquidGlassHint: "Открытый остров преломляет то, что за ним, как стекло. Разрешите запись экрана, чтобы видеть сквозь него свои окна.",
             .albumArt: "Обложка альбома",
             .albumArtHint: "Пока играет песня, её обложка через мгновение занимает экран блокировки.",
@@ -295,6 +302,7 @@ struct NotchExtrasStrings {
         ],
         .uk: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Маленький",
             .liquidGlassHint: "Відкритий острів заломлює те, що за ним, як скло. Дозвольте запис екрана, щоб бачити крізь нього свої вікна.",
             .albumArt: "Обкладинка альбому",
             .albumArtHint: "Поки грає пісня, її обкладинка за мить займає екран блокування.",
@@ -331,6 +339,7 @@ struct NotchExtrasStrings {
         ],
         .sk: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Malý",
             .liquidGlassHint: "Otvorený ostrov láme to, čo je za ním, ako sklo. Povoľte nahrávanie obrazovky, aby ste cez neho videli svoje okná.",
             .albumArt: "Obal albumu",
             .albumArtHint: "Kým hrá skladba, jej obal po chvíli zaplní zamknutú obrazovku.",
@@ -367,6 +376,7 @@ struct NotchExtrasStrings {
         ],
         .de: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Klein",
             .liquidGlassHint: "Die geöffnete Insel bricht, was hinter ihr liegt, wie Glas. Erlaube die Bildschirmaufnahme, um deine Fenster durch sie zu sehen.",
             .albumArt: "Albumcover",
             .albumArtHint: "Während ein Titel läuft, füllt sein Cover nach einem Moment den Sperrbildschirm.",
@@ -403,6 +413,7 @@ struct NotchExtrasStrings {
         ],
         .fr: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Petite",
             .liquidGlassHint: "L’île ouverte courbe ce qui se trouve derrière elle, comme du verre. Autorisez l’enregistrement de l’écran pour voir vos fenêtres à travers.",
             .albumArt: "Pochette de l’album",
             .albumArtHint: "Pendant la lecture d’un morceau, sa pochette occupe l’écran verrouillé au bout d’un instant.",
@@ -439,6 +450,7 @@ struct NotchExtrasStrings {
         ],
         .it: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "Piccola",
             .liquidGlassHint: "L’isola aperta curva ciò che c’è dietro, come il vetro. Consenti la registrazione dello schermo per vedere le tue finestre attraverso di essa.",
             .albumArt: "Copertina dell’album",
             .albumArtHint: "Mentre suona un brano, dopo un attimo la sua copertina occupa la schermata di blocco.",
@@ -475,6 +487,7 @@ struct NotchExtrasStrings {
         ],
         .ja: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "小",
             .liquidGlassHint: "開いたアイランドが背後をガラスのように屈折させます。ウインドウを透かして見るには画面収録を許可してください。",
             .albumArt: "アルバムアートワーク",
             .albumArtHint: "曲の再生中、少しするとそのアートワークがロック画面いっぱいに表示されます。",
@@ -511,6 +524,7 @@ struct NotchExtrasStrings {
         ],
         .ko: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "작게",
             .liquidGlassHint: "열린 아일랜드가 뒤에 있는 것을 유리처럼 굴절시킵니다. 윈도우가 비쳐 보이게 하려면 화면 기록을 허용하십시오.",
             .albumArt: "앨범 아트",
             .albumArtHint: "노래가 재생되는 동안 잠시 후 앨범 아트가 잠금 화면을 채웁니다.",
@@ -547,6 +561,7 @@ struct NotchExtrasStrings {
         ],
         .zhHans: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "小",
             .liquidGlassHint: "展开的灵动岛会像玻璃一样折射其后的内容。允许“录屏”即可透过它看到你的窗口。",
             .albumArt: "专辑插图",
             .albumArtHint: "播放歌曲时，片刻后其封面会铺满锁定屏幕。",
@@ -583,6 +598,7 @@ struct NotchExtrasStrings {
         ],
         .zhTW: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄製」即可透過它看到你的視窗。",
             .albumArt: "專輯插圖",
             .albumArtHint: "播放歌曲時，片刻後其封面會佔滿鎖定畫面。",
@@ -619,6 +635,7 @@ struct NotchExtrasStrings {
         ],
         .zhHK: [
             .liquidGlass: "Liquid Glass",
+            .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄影」即可透過它看到你的視窗。",
             .albumArt: "專輯插圖",
             .albumArtHint: "播放歌曲時，片刻後其封面會佔滿鎖定畫面。",

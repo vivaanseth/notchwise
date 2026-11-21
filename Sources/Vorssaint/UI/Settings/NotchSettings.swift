@@ -245,6 +245,7 @@ struct NotchSettings: View {
             }
             SettingsCard(title: text.size) {
                 HStack(spacing: 10) {
+                    choice(extras.smallIsland, symbol: "capsule", selected: size == NotchSize.small.rawValue) { size = NotchSize.small.rawValue }
                     choice(text.compact, symbol: "rectangle.compress.vertical", selected: size == NotchSize.compact.rawValue) { size = NotchSize.compact.rawValue }
                     choice(text.spacious, symbol: "rectangle.expand.vertical", selected: size == NotchSize.spacious.rawValue) { size = NotchSize.spacious.rawValue }
                     choice(text.custom, symbol: "arrow.up.left.and.arrow.down.right", selected: size == NotchSize.custom.rawValue) { size = NotchSize.custom.rawValue }
