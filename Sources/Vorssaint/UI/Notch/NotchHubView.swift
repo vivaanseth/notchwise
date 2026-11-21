@@ -80,7 +80,7 @@ struct NotchHubView: View {
     private static let side: CGFloat = 196
     private static let widgetHeight: CGFloat = 206
     /// The small island's home: one short row, the camera left to its page.
-    private static let smallSide: CGFloat = 180
+    private static let smallSide: CGFloat = 156
     private static let smallWidgetHeight: CGFloat = 124
 
     var body: some View {
@@ -253,6 +253,8 @@ private struct NotchHubCalendarWidget: View {
                     Text(text.next)
                         .font(NotchStyle.Typeface.caption)
                         .foregroundStyle(NotchStyle.tertiary)
+                        .lineLimit(1)
+                        .layoutPriority(-1)
                         .padding(.top, 2)
                 }
             }
