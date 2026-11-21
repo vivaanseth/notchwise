@@ -976,7 +976,7 @@ final class NotchService: ObservableObject {
         var result = geometry.page(module, controls: NotchSupport.controls(),
                                    sectionsButton: !NotchQuickAccessConfiguration.current().actions.contains(.explore))
         if result.pageTop == .wrapsCamera { result.pageTrailingControls = playerToggleCount }
-        if module == .voice { result.pageWidth = NotchLayout.voicePageWidth }
+        if module == .voice, result.layout != .small { result.pageWidth = NotchLayout.voicePageWidth }
         return result
     }
 
@@ -1044,7 +1044,8 @@ final class NotchService: ObservableObject {
         if !showingSections, !showingAppPanel, selectedMetric == nil, !modules.isEmpty {
             result.pageContentWidth = NotchLayout.naturalContentWidth(selected, controls: homeControls,
                                                                       within: geometry.contentWidth)
-            if selected == .voice { result.pageWidth = NotchLayout.voicePageWidth }
+            // The small island keeps its own width on the home too.
+            if selected == .voice, result.layout != .small { result.pageWidth = NotchLayout.voicePageWidth }
         } else {
             result.sectionsButtonInRow = false
         }

@@ -79,11 +79,17 @@ struct NotchHubView: View {
     private var text: NotchHubStrings { FeatureStrings.notchHub(l10n.language) }
     private static let side: CGFloat = 196
     private static let widgetHeight: CGFloat = 206
+    /// The small island's home: one short row, the camera left to its page.
+    private static let smallSide: CGFloat = 180
+    private static let smallWidgetHeight: CGFloat = 124
 
     var body: some View {
         // Read here, so removing or adding a part redraws the home at once.
         let _ = (hiddenWidgets, hiddenActions)
-        let layout = NotchCustomization.homeLayout(cameraEnabled: NotchCameraSupport.isEnabled())
+        let small = service.geometry.layout == .small
+        let layout = Self.homeLayout(small: small)
+        let side = small ? Self.smallSide : Self.side
+        let widgetHeight = small ? Self.smallWidgetHeight : Self.widgetHeight
         let custom = FeatureStrings.notchCustomization(l10n.language)
         let playing = music.playback != nil && service.modules.contains(.music)
             && !NotchCustomization.isRemoved(.widget(.nowPlaying))
@@ -96,23 +102,24 @@ struct NotchHubView: View {
                     if layout.calendar {
                         NotchHubCalendarWidget(service: service)
                             .frame(maxWidth: .infinity)
-                            .frame(height: Self.widgetHeight)
+                            .frame(height: widgetHeight)
+                            .clipShape(RoundedRectangle(cornerRadius: NotchStyle.Radius.card, style: .continuous))
                             .contextMenu { NotchRemoveButton(item: .widget(.calendar), title: custom.removeFromHome) }
                     }
                     if layout.calendar, layout.camera || layout.actions {
                         VStack(spacing: NotchStyle.tileGap + 2) {
-                            if layout.camera { camera(CGSize(width: Self.side, height: layout.actions ? 110 : Self.widgetHeight)) }
+                            if layout.camera { camera(CGSize(width: side, height: layout.actions ? 110 : widgetHeight)) }
                             if layout.actions { actions(layout) }
                         }
-                        .frame(width: Self.side, height: Self.widgetHeight, alignment: .top)
+                        .frame(width: side, height: widgetHeight, alignment: .top)
                     } else if !layout.calendar {
                         if layout.camera {
-                            camera(CGSize(width: layout.actions ? Self.side : max(Self.side, width), height: Self.widgetHeight))
+                            camera(CGSize(width: layout.actions ? side : max(side, width), height: widgetHeight))
                         }
                         if layout.actions { actions(layout).frame(maxWidth: .infinity) }
                     }
                 }
-                .frame(height: Self.widgetHeight, alignment: .top)
+                .frame(height: widgetHeight, alignment: .top)
             } else if !playing {
                 Text(custom.homeEmpty)
                     .font(NotchStyle.Typeface.callout)
@@ -136,6 +143,16 @@ struct NotchHubView: View {
                 try? await Task.sleep(nanoseconds: 5_000_000_000)
             }
         }
+    }
+
+    /// The home's parts. On the small island two rows of shortcuts fill its
+    /// one short row, and the mirror stays on its own page.
+    private static func homeLayout(small: Bool) -> NotchCustomization.HomeLayout {
+        var layout = NotchCustomization.homeLayout(cameraEnabled: NotchCameraSupport.isEnabled())
+        guard small else { return layout }
+        if layout.actions { layout.camera = false }
+        layout.actionRows = 2
+        return layout
     }
 
     private func camera(_ size: CGSize) -> some View {
