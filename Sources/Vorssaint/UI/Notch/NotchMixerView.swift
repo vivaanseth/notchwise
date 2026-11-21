@@ -492,6 +492,7 @@ private struct NotchAppFader: View {
     let moveForward: (() -> Void)?
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var l10n = L10n.shared
+    @State private var showingEqualizer = false
     private var strings: MixerFeatureStrings { FeatureStrings.mixer(l10n.language) }
     private var percent: Int { MixerRoutingSupport.displayPercent(forVolume: app.volume) }
     private var sharingStrings: MixerScreenSharingStrings { .localized(l10n.language) }
@@ -517,8 +518,11 @@ private struct NotchAppFader: View {
                     if isPinned {
                         Image(systemName: "pin.fill").font(.system(size: 9)).foregroundStyle(.secondary)
                             .accessibilityLabel(strings.pinFirst)
+                    } else if MixerEqualizer.isActive(mixer.equalizerGains(for: app)) {
+                        Image(systemName: "slider.vertical.3").font(.system(size: 9)).foregroundStyle(.secondary)
                     }
                 }
+                .popover(isPresented: $showingEqualizer, arrowEdge: .bottom) { MixerEqualizerEditor(app: app) }
             if app.isBypassed {
                 Text(app.supportsVolumeOverride ? sharingStrings.protectedCaption : l10n.s.mixerBypassedCaption)
                     .font(.system(size: 9)).foregroundStyle(.secondary)
@@ -655,6 +659,11 @@ private struct NotchAppFader: View {
                 }
             }
             .pickerStyle(.menu)
+            if app.persistenceID != nil {
+                Button { showingEqualizer = true } label: {
+                    Label(FeatureStrings.notchExtras(l10n.language).equalizer + "…", systemImage: "slider.vertical.3")
+                }
+            }
             Divider()
             Button(l10n.s.mixerResetTooltip) { mixer.setVolume(1, for: app) }
                 .disabled(percent == 100)

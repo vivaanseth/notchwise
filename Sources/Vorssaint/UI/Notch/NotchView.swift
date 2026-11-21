@@ -64,14 +64,9 @@ struct NotchView: View {
     }
 
     private var usesGlassSurface: Bool {
-#if compiler(>=6.2)
-        if #available(macOS 26, *), glass, !reduceTransparency {
-            // Resting wings, compact activities and small status notices keep
-            // blending into the physical camera cutout.
-            return service.usesGlassSurface
-        }
-#endif
-        return false
+        // Resting wings, compact activities and small status notices keep
+        // blending into the physical camera cutout.
+        NotchLiquidGlass.shows(glass, reduceTransparency: reduceTransparency) && service.usesGlassSurface
     }
 
     private var shape: NotchShape {
@@ -98,7 +93,10 @@ struct NotchView: View {
                 NotchCaptureControlsView(options: options, service: service, layout: service.captureControlsLayout)
             }
         } else if service.expanded {
-            if service.showingCommandBar {
+            if service.showingHello {
+                NotchHelloView(service: service)
+                    .padding(.top, service.geometry.safeContentTop)
+            } else if service.showingCommandBar {
                 commandBarPage
             } else {
                 expanded

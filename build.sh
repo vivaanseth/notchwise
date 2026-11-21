@@ -272,6 +272,8 @@ if (( TEST )); then
         Sources/Vorssaint/Core/QuitProtectionStrings.swift
         Sources/Vorssaint/Core/Defaults.swift
         Sources/Vorssaint/Core/NotchStrings.swift
+        Sources/Vorssaint/Core/NotchExtrasStrings.swift
+        Sources/Vorssaint/Services/Audio/MixerEqualizer.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift
         Sources/Vorssaint/UI/Settings/NotchSettingsTabRow.swift
@@ -717,6 +719,11 @@ if [[ -n "$ADAPTIVE_SKIP" ]]; then
     cp "$ICON_TMP/actool.log" build/actool-failure.log 2>/dev/null || true
     echo "  adaptive icon skipped: $ADAPTIVE_SKIP (Dock falls back to AppIcon.icns)"
 fi
+echo "▸ Compiling Liquid Glass shaders…"
+# The island's and the lock screen's glass. Built for the oldest macOS the
+# app runs on, so a newer SDK's Metal language never reaches an older Mac.
+xcrun metal -mmacosx-version-min=14.0 -c Shaders/Glass.metal -o build/Glass.air
+xcrun metallib build/Glass.air -o build/Glass.metallib
 echo "▸ Assembling and signing bundle…"
 STAGE_TMP="$(mktemp -d)"
 STAGE="$STAGE_TMP/$APP_NAME.app"
@@ -728,6 +735,7 @@ cp "build/$BATTERY_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$BATTERY_H
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
+cp build/Glass.metallib "$STAGE/Contents/Resources/Glass.metallib"
 cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
 cp Resources/com.vorssaint.utils.fan-control.plist \
     "$STAGE/Contents/Library/LaunchDaemons/$FAN_HELPER_ID.plist"

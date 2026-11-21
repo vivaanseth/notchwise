@@ -562,12 +562,7 @@ struct NotchSurfaceBackground: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    private var offersGlass: Bool {
-#if compiler(>=6.2)
-        if #available(macOS 26, *) { return glass && !reduceTransparency }
-#endif
-        return false
-    }
+    private var offersGlass: Bool { NotchLiquidGlass.shows(glass, reduceTransparency: reduceTransparency) }
 
     private var showsGlass: Bool { offersGlass && presentation.usesGlass }
     private var showsTranslucent: Bool {
@@ -581,22 +576,9 @@ struct NotchSurfaceBackground: View {
             // black lets it show, so the window's resizes at either end of a
             // transition happen in plain black.
             Color.black.opacity(showsGlass || showsTranslucent ? presentation.restingBlack : 1)
-#if compiler(>=6.2)
-            if #available(macOS 26, *), showsGlass, presentation.restingBlack < 1 {
-                let shape = NotchBackdropShape(contour: presentation.contour)
-                Color.clear
-                    .glassEffect(.clear, in: shape)
-                    .environment(\.appearsActive, true)
-                    .materialActiveAppearance(.active)
-                    .overlay {
-                        LinearGradient(stops: Self.shade(openness: presentation.openness, contrast: contrast),
-                                       startPoint: .top, endPoint: .bottom)
-                            .frame(height: presentation.contourBottom)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .mask(shape)
-                    }
+            if showsGlass, presentation.restingBlack < 1 {
+                liquidGlass
             }
-#endif
             if showsTranslucent, presentation.restingBlack < 1 {
                 translucentOrBlack
             }
@@ -620,6 +602,21 @@ struct NotchSurfaceBackground: View {
 }
 
 extension NotchSurfaceBackground {
+    /// The island's Liquid Glass over its box. It opens as the resting black
+    /// lets go, and keeps black under the camera and at the strip's height.
+    @ViewBuilder var liquidGlass: some View {
+        let box = presentation.contour.boundingRect
+        if !box.isNull, box.width > 0, box.height > 0 {
+            let floating = presentation.floatingGap > 0
+            NotchIslandGlass(params: IslandGlassParams(
+                size: box.size, topOffset: box.minY, floating: floating,
+                stripHeight: max(presentation.stripHeight, 1), opacity: CGFloat(1 - presentation.restingBlack)))
+                .frame(width: box.width, height: box.height)
+                .padding(EdgeInsets(top: box.minY, leading: box.minX, bottom: 0, trailing: 0))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
     /// The system's behind-window blur while the island is open, black over
     /// the camera strip so every open state meets the housing as the resting
     /// island does. Reduce Transparency keeps it black.

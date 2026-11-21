@@ -54,6 +54,12 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>Notchwise uses your location only to show the local weather on the lock screen. It is never stored or shared.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Notchwise uses your location only to show the local weather on the lock screen. It is never stored or shared.</string>
+	<key>NSFocusStatusUsageDescription</key>
+	<string>Notchwise shows in the Dynamic Island when a Focus turns on or off.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Notchwise uses Automation to move files, send items to the Trash, open requested commands and control playback in your media apps. The Notchwise assistant uses it to send the messages, emails and notes you ask for, after you confirm them.</string>
 	<key>NSAudioCaptureUsageDescription</key>

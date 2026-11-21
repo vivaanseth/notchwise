@@ -955,6 +955,17 @@ enum DefaultsKey {
     static let notchShowInCaptures = "notchShowInCaptures"
     static let notchLockScreen = "notchLockScreen" // music and live activities over the lock screen
     static let notchLockSounds = "notchLockSounds" // padlock sounds as the Mac locks and unlocks
+    static let notchLockArtStyle = "notchLockArtStyle" // the song's cover over the lock screen: off, blurred or full screen
+    static let notchLockLyrics = "notchLockLyrics" // the song's lyrics beside its cover on the lock screen
+    static let notchLockGlassClock = "notchLockGlassClock" // the lock screen's clock in Liquid Glass
+    static let notchLockClockFont = "notchLockClockFont" // the lock screen clock's typeface
+    static let notchLockWidgets = "notchLockWidgets" // weather, battery, headphones and Focus under the clock
+    static let notchWeatherEnabled = "notchWeatherEnabled" // local weather from Open-Meteo
+    static let notchWeatherUsesCity = "notchWeatherUsesCity" // a chosen city instead of the Mac's location
+    static let notchWeatherCity = "notchWeatherCity"
+    static let notchWeatherFahrenheit = "notchWeatherFahrenheit"
+    static let notchFocus = "notchFocus" // the island's notice when a Focus turns on or off
+    static let notchHelloShown = "notchHelloShown" // the island's hello has been shown once
     // Companion: a small friend who rests in the closed island and is the Command Bar's face.
     static let notchMascotEnabled = "notchMascotEnabled"
     static let notchMascotVisits = "notchMascotVisits" // passes through the island now and then
@@ -1552,6 +1563,17 @@ enum Defaults {
         DefaultsKey.notchShowInCaptures: true,
         DefaultsKey.notchLockScreen: false,
         DefaultsKey.notchLockSounds: false,
+        DefaultsKey.notchLockArtStyle: "blurred",
+        DefaultsKey.notchLockLyrics: true,
+        DefaultsKey.notchLockGlassClock: true,
+        DefaultsKey.notchLockClockFont: "serif",
+        DefaultsKey.notchLockWidgets: true,
+        DefaultsKey.notchWeatherEnabled: false,
+        DefaultsKey.notchWeatherUsesCity: false,
+        DefaultsKey.notchWeatherCity: "",
+        DefaultsKey.notchWeatherFahrenheit: Locale.current.measurementSystem == .us,
+        DefaultsKey.notchFocus: true,
+        DefaultsKey.notchHelloShown: false,
         DefaultsKey.notchMascotEnabled: false,
         DefaultsKey.notchMascotVisits: true,
         DefaultsKey.notchMascotReactions: true,

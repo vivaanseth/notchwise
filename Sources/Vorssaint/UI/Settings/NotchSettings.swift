@@ -80,6 +80,17 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchShowInCaptures) private var showInCaptures = true
     @AppStorage(DefaultsKey.notchLockScreen) private var lockScreen = false
     @AppStorage(DefaultsKey.notchLockSounds) private var lockSounds = false
+    @AppStorage(DefaultsKey.notchLockArtStyle) private var lockArtStyle = NotchLockArtStyle.blurred.rawValue
+    @AppStorage(DefaultsKey.notchLockLyrics) private var lockLyrics = true
+    @AppStorage(DefaultsKey.notchLockGlassClock) private var lockGlassClock = true
+    @AppStorage(DefaultsKey.notchLockClockFont) private var lockClockFont = ClockFontStyle.serif.rawValue
+    @AppStorage(DefaultsKey.notchLockWidgets) private var lockWidgets = true
+    @AppStorage(DefaultsKey.notchWeatherEnabled) private var weatherEnabled = false
+    @AppStorage(DefaultsKey.notchWeatherUsesCity) private var weatherUsesCity = false
+    @AppStorage(DefaultsKey.notchWeatherCity) private var weatherCity = ""
+    @AppStorage(DefaultsKey.notchWeatherFahrenheit) private var weatherFahrenheit = false
+    @AppStorage(DefaultsKey.notchFocus) private var focusNotice = true
+    @ObservedObject private var weather = NotchWeatherService.shared
     @AppStorage(DefaultsKey.notchSize) private var size = NotchSize.spacious.rawValue
     @AppStorage(DefaultsKey.notchOutlineEnabled) private var outlineEnabled = false
     @AppStorage(DefaultsKey.notchHideMenuBarGap) private var hideMenuBarGap = false
@@ -114,6 +125,7 @@ struct NotchSettings: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var text: NotchStrings { FeatureStrings.notch(l10n.language) }
     private var editor: NotchEditorStrings { FeatureStrings.notchEditor(l10n.language) }
+    private var extras: NotchExtrasStrings { FeatureStrings.notchExtras(l10n.language) }
 
     private var configuration: [String] {
         [String(enabled), String(calendarEnabled), String(calendarCountdown), String(calendarTimeLeft),
@@ -132,7 +144,8 @@ struct NotchSettings: View {
          String(microphone), String(battery), String(clipboard), String(clipboardWindow), clipboardCardSize,
          String(capture), String(trackChange), captureAction, String(showInCaptures),
          String(returnHome), homeModule, String(opensActivity), String(scratchpad),
-         String(agentsEnabled), String(watchEnabled), String(keepAwakeActivity), String(shortcutEnabled)]
+         String(agentsEnabled), String(watchEnabled), String(keepAwakeActivity), String(shortcutEnabled),
+         String(focusNotice)]
     }
 
     private var access: Binding<NotchQuickAccessConfiguration> {
@@ -244,6 +257,11 @@ struct NotchSettings: View {
                     }
                     Text(text.sizeHint).font(.caption).foregroundStyle(.secondary)
                 }
+                switchRow("sparkles", extras.liquidGlass, caption: extras.liquidGlassHint, isOn: $liquidGlass)
+                    .disabled(!NotchLiquidGlass.isAvailable || reduceTransparency)
+                // Without Screen Recording the glass shows what is behind it
+                // without bending it.
+                if liquidGlassIsOn, !permissions.screenRecording { PermissionRow(kind: .screenRecording) }
                 // Liquid Glass takes the open island's background when it is
                 // on and is already see-through, so the switch reads on and
                 // changes nothing then.
@@ -306,12 +324,7 @@ struct NotchSettings: View {
     /// Whether the open island draws Liquid Glass, by the island's own rule.
     /// Reduce Transparency keeps it black, so the switch then shows the saved
     /// choice as it does with the glass off.
-    private var liquidGlassIsOn: Bool {
-#if compiler(>=6.2)
-        if #available(macOS 26, *) { return liquidGlass && !reduceTransparency }
-#endif
-        return false
-    }
+    private var liquidGlassIsOn: Bool { NotchLiquidGlass.shows(liquidGlass, reduceTransparency: reduceTransparency) }
 
     /// The sections in a list of their own, the chosen one's options beside
     /// it, and the island as it will look. A wide window keeps the preview
@@ -636,6 +649,8 @@ struct NotchSettings: View {
                     // this card never waits on another feature.
                     toggleCard(text.inputSource, symbol: "keyboard", value: $inputSource,
                                available: true, reservesReason: reserves)
+                    toggleCard(extras.focus, symbol: "moon", value: $focusNotice,
+                               available: true, reservesReason: reserves)
                 }
                 if accessoriesEnabled { Text(FeatureStrings.notchActivities(l10n.language).accessoryDescription).font(.caption).foregroundStyle(.secondary) }
                 if enabled, (volume || brightness || keyboardLight), !permissions.accessibility { PermissionRow(kind: .accessibility) }
@@ -643,7 +658,72 @@ struct NotchSettings: View {
             let locked = FeatureStrings.notchLockScreen(l10n.language)
             SettingsCard(title: locked.title) {
                 switchRow("lock.display", locked.show, caption: locked.showHint, isOn: $lockScreen)
+                if lockScreen {
+                    SettingsRow(symbol: "photo", title: extras.albumArt, caption: extras.albumArtHint) {
+                        Picker(extras.albumArt, selection: $lockArtStyle) {
+                            Text(extras.albumArtOff).tag(NotchLockArtStyle.off.rawValue)
+                            Text(extras.albumArtBlurred).tag(NotchLockArtStyle.blurred.rawValue)
+                            Text(extras.albumArtFullScreen).tag(NotchLockArtStyle.fullScreen.rawValue)
+                        }
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
+                    }
+                    if lockArtStyle != NotchLockArtStyle.off.rawValue {
+                        switchRow("quote.bubble", extras.lockLyrics, caption: extras.lockLyricsHint, isOn: $lockLyrics)
+                            .disabled(!lyricsEnabled)
+                    }
+                    switchRow("sparkles", extras.glassClock, isOn: $lockGlassClock)
+                        .disabled(!NotchLiquidGlass.isAvailable)
+                    SettingsRow(symbol: "textformat", title: extras.clockFont) {
+                        Picker(extras.clockFont, selection: $lockClockFont) {
+                            Text("New York").tag(ClockFontStyle.serif.rawValue)
+                            Text("SF Pro").tag(ClockFontStyle.sans.rawValue)
+                            Text(extras.roundedFont).tag(ClockFontStyle.rounded.rawValue)
+                        }
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
+                    }
+                    switchRow("square.grid.2x2", extras.widgets, caption: extras.widgetsHint, isOn: $lockWidgets)
+                }
                 switchRow("speaker.wave.2", locked.sounds, caption: locked.soundsHint, isOn: $lockSounds)
+                if lockScreen {
+                    HStack {
+                        Spacer()
+                        Button(extras.preview) { NotchLockScreenService.shared.preview() }
+                    }
+                }
+            }
+            SettingsCard(title: extras.weather) {
+                switchRow("cloud.sun", extras.weather, caption: extras.weatherHint, isOn: Binding(
+                    get: { weatherEnabled },
+                    set: { weatherEnabled = $0; NotchWeatherService.shared.syncWithPreferences(askPermission: $0) }))
+                if weatherEnabled {
+                    SettingsRow(symbol: "location", title: extras.weatherPlace) {
+                        Picker(extras.weatherPlace, selection: Binding(
+                            get: { weatherUsesCity },
+                            set: { weatherUsesCity = $0; NotchWeatherService.shared.syncWithPreferences(askPermission: !$0) })) {
+                            Text(extras.currentLocation).tag(false)
+                            Text(extras.city).tag(true)
+                        }
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
+                    }
+                    if weatherUsesCity {
+                        TextField(extras.cityPlaceholder, text: $weatherCity)
+                            .textFieldStyle(.roundedBorder)
+                            .onSubmit { NotchWeatherService.shared.syncWithPreferences() }
+                            .padding(.leading, settingsRowTextInset)
+                    } else if weather.locationDenied {
+                        Text(extras.locationDenied).font(.caption).foregroundStyle(.orange)
+                            .padding(.leading, settingsRowTextInset)
+                    }
+                    switchRow("thermometer.medium", extras.fahrenheit, isOn: $weatherFahrenheit)
+                    if let temperature = weather.displayTemperature() {
+                        HStack(spacing: 6) {
+                            Image(systemName: weather.symbol)
+                            Text(weather.locationName.isEmpty ? temperature : "\(weather.locationName) · \(temperature)")
+                        }
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.leading, settingsRowTextInset)
+                    }
+                }
             }
         }
     }

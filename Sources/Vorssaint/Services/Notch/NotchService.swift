@@ -22,6 +22,10 @@ struct NotchNotice: Equatable {
     /// A banner that replaces one still on screen keeps at least its wings,
     /// so a burst of messages does not resize the island with each one.
     var minimumWings = NotchNoticeWings.zero
+    /// A battery's charge, drawn as a battery or a ring beside its reading.
+    var percent: Int? = nil
+    /// A Focus turning on wears its colour; turning off, grey.
+    var isOn = true
 
     /// Each side as wide as what it shows, so neither ends in a band of
     /// empty black: the island reaches further toward its wider side.
@@ -55,11 +59,16 @@ struct NotchNotice: Equatable {
         // An empty title leaves the mark alone, without the space after it.
         let mark = fitted(leading > 0 ? leading + 18 + 8 : 18)
         guard level == nil else { return NotchNoticeWings(leading: mark, trailing: mark) }
-        return NotchNoticeWings(leading: mark, trailing: fitted((detail as NSString).size(withAttributes: [.font: font]).width))
+        // A battery's reading has its glyph beside it.
+        let glyph: CGFloat = event == .battery && percent != nil ? 32 : 0
+        return NotchNoticeWings(leading: mark, trailing: fitted((detail as NSString).size(withAttributes: [.font: font]).width + glyph))
     }
 
     /// The wider side, for what still takes one width for both.
     var preferredWingWidth: CGFloat { preferredWings.widest }
+
+    /// The symbol a battery running low wears, in red.
+    static let lowBatterySymbol = "battery.25percent"
 
     /// The narrowest side a text notice keeps: its curved end and some air.
     static let minimumWing: CGFloat = 36
@@ -111,8 +120,14 @@ final class NotchService: ObservableObject {
     @Published private(set) var geometry = NotchGeometry(
         screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 0, cameraWidth: 0)
     @Published private(set) var expanded = false {
-        didSet { if expanded != oldValue { syncVoicePage() } }
+        didSet {
+            if expanded != oldValue { syncVoicePage() }
+            if !expanded { showingHello = false }
+        }
     }
+    /// The island's welcome, shown once: hello, a few choices, done.
+    @Published private(set) var showingHello = false
+    private var helloScheduled = false
     @Published private(set) var showsKeyboardFocus = false
     /// True when macOS refused the island's own shortcut, so Settings can say so.
     @Published private(set) var shortcutRegistrationFailed = false
@@ -1053,8 +1068,9 @@ final class NotchService: ObservableObject {
     var usesGlassSurface: Bool {
         // The Command Bar keeps the island black, as its drop is: it changes
         // height with every keystroke, and the glass is drawn a frame behind
-        // the shape, which showed rows outside it for that frame.
-        (expanded && !showingCommandBar) || peeking || dragPlaceholder || noticeExpanded
+        // the shape, which showed rows outside it for that frame. The welcome
+        // stays black too, so its lettering reads.
+        (expanded && !showingCommandBar && !showingHello) || peeking || dragPlaceholder || noticeExpanded
             || (captureControls != nil && !captureControlsCollapsed)
     }
 
@@ -1075,7 +1091,10 @@ final class NotchService: ObservableObject {
             }
             return captureControlsLayout.size
         }
-        if expanded { return showingCommandBar ? commandBarSurfaceSize : expandedSize }
+        if expanded {
+            if showingHello { return helloSurfaceSize }
+            return showingCommandBar ? commandBarSurfaceSize : expandedSize
+        }
         if dragPlaceholder { return CGSize(width: geometry.peek.width, height: geometry.safeContentTop + 66) }
         if let notice {
             guard noticeExpanded else { return geometry.noticeSize(wings: notice.wings(in: geometry)) }
@@ -1307,6 +1326,8 @@ final class NotchService: ObservableObject {
         syncGestures()
         NotchTimerService.shared.syncWithPreferences()
         NotchAccessoryService.shared.syncWithPreferences()
+        syncFocusNotices()
+        scheduleHello()
         let signature = NotchEvent.allCases.map { String(NotchSupport.routes($0)) }.joined()
             + NotchSupport.idleContent().rawValue + String(NotchSupport.watchesMusicActivity())
             + String(NotchKeepAwakeSupport.showsActivity())
@@ -1393,6 +1414,7 @@ final class NotchService: ObservableObject {
         running = false
         NotchTimerService.shared.stop()
         NotchAccessoryService.shared.stop()
+        NotchFocusService.shared.setNeeded(false, by: "island")
         NotchWatchService.shared.stop()
         let cancelCapture = captureControlsCancel
         endCaptureControls()
@@ -1546,6 +1568,7 @@ final class NotchService: ObservableObject {
     func open(_ module: NotchModule? = nil, pinned: Bool = false, takeFocus: Bool = true,
               appPanel: Bool = false, metric: MetricDetailKind? = nil, feedback: Bool = true, sections: Bool = false) {
         guard NotchSupport.isEnabled(), !suspended else { return }
+        let asksForPage = module != nil || appPanel || sections || metric != nil
         // The capture controls cover the open page and hold collapsing off, so
         // an island opened now would wait behind them and open by itself once
         // they end. Like a click on the closed island, opening expands them.
@@ -1565,6 +1588,8 @@ final class NotchService: ObservableObject {
             highlightedSection = destination
         }
         let metric = metric.flatMap { metricIsAvailable($0) ? $0 : nil }
+        // Asked for a page, the island leaves its welcome for it.
+        if asksForPage { showingHello = false }
         let closesCommandBar = showingCommandBar
         let changesPresentation = !expanded || selected != destination || closesCommandBar
             || showingAppPanel != appPanel || selectedMetric != metric || showingSections != sections
@@ -2497,6 +2522,44 @@ final class NotchService: ObservableObject {
             reactMascot(.celebrate, patience: 30)
         }
         return accepted
+    }
+
+    /// The welcome's size: room for the lettering and two buttons.
+    var helloSurfaceSize: CGSize {
+        CGSize(width: min(440, geometry.screen.width - 40), height: geometry.safeContentTop + 250)
+    }
+
+    /// Greets once, a moment after the island first comes up.
+    private func scheduleHello() {
+        guard !helloScheduled, !UserDefaults.standard.bool(forKey: DefaultsKey.notchHelloShown) else { return }
+        helloScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in self?.showHello() }
+    }
+
+    func showHello() {
+        guard NotchSupport.isEnabled(), running, !expanded, captureControls == nil,
+              acceptsUserInteraction, !hiddenInFullscreen else {
+            // Busy now: try again a little later.
+            helloScheduled = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.scheduleHello() }
+            return
+        }
+        UserDefaults.standard.set(true, forKey: DefaultsKey.notchHelloShown)
+        showingHello = true
+        open(feedback: false)
+        if !expanded { showingHello = false }
+    }
+
+    /// A Focus turning on or off, read while its notice is on.
+    private func syncFocusNotices() {
+        let routes = NotchSupport.routes(.focus)
+        NotchFocusService.shared.setNeeded(routes, by: "island")
+        NotchFocusService.shared.onChange = routes ? { [weak self] on, name, symbol in
+            guard let self, !self.expanded, self.captureControls == nil else { return }
+            let text = FeatureStrings.notchExtras(L10n.shared.language)
+            self.show(NotchNotice(event: .focus, title: name.isEmpty ? text.focus : name,
+                                  detail: on ? text.on : text.off, symbol: symbol, isOn: on))
+        } : nil
     }
 
     @discardableResult
@@ -4526,8 +4589,8 @@ final class NotchService: ObservableObject {
         let reaction = NotchMascotSupport.powerReaction(pluggedIn: pluggedIn, charged: charged, low: low)
         show(NotchNotice(event: .battery, title: title,
                          detail: next.chargePercent.map { "\($0)%" } ?? "",
-                         symbol: next.externalConnected ? "battery.100percent.bolt" : "battery.25percent",
-                         mascot: reaction))
+                         symbol: low ? NotchNotice.lowBatterySymbol : next.externalConnected ? "bolt.fill" : "powerplug.fill",
+                         mascot: reaction, percent: next.chargePercent))
         if let reaction { reactMascot(reaction) }
     }
 
@@ -5424,7 +5487,7 @@ enum NotchDragTrace {
         guard UserDefaults.standard.bool(forKey: "notchDragTrace") else { return }
         let stack = Thread.callStackSymbols.dropFirst(2).prefix(6)
             .map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(1).joined() }
-        let line = String(format: "%.3f ", ProcessInfo.processInfo.systemUptime) + event
+        let line = String(format: "%.3f ", locale: Locale(identifier: "en_US_POSIX"), ProcessInfo.processInfo.systemUptime) + event
             + " button=\(CGEventSource.buttonState(.combinedSessionState, button: .left))"
             + " <- " + stack.joined(separator: " <- ") + "\n"
         let folder = FileManager.default.homeDirectoryForCurrentUser

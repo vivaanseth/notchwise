@@ -1,0 +1,663 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Vorssaint
+
+import Foundation
+
+/// Liquid Glass, the lock screen's scene, the weather, Focus, the
+/// equalizer and the island's hello.
+struct NotchExtrasStrings {
+    enum Key: String, CaseIterable {
+        case liquidGlass, liquidGlassHint
+        case albumArt, albumArtHint, albumArtOff, albumArtBlurred, albumArtFullScreen
+        case lockLyrics, lockLyricsHint, glassClock, clockFont, roundedFont, widgets, widgetsHint
+        case preview, previewHint
+        case weather, weatherHint, weatherPlace, currentLocation, city, cityPlaceholder, locationDenied, fahrenheit
+        case focus, on, off
+        case equalizer, equalizerHint, equalizerUnavailable, reset
+        case welcome, getStarted, weatherStepTitle, weatherStepSubtitle, allow, notNow
+        case lockStepTitle, lockStepSubtitle, continueAction, allSet, allSetSubtitle, openSettings, done
+    }
+
+    /// Each text from the language's table, or the English one where it has none.
+    init(_ table: [Key: String], fallback: [Key: String]) {
+        func text(_ key: Key) -> String { table[key] ?? fallback[key] ?? "" }
+        liquidGlass = text(.liquidGlass)
+        liquidGlassHint = text(.liquidGlassHint)
+        albumArt = text(.albumArt)
+        albumArtHint = text(.albumArtHint)
+        albumArtOff = text(.albumArtOff)
+        albumArtBlurred = text(.albumArtBlurred)
+        albumArtFullScreen = text(.albumArtFullScreen)
+        lockLyrics = text(.lockLyrics)
+        lockLyricsHint = text(.lockLyricsHint)
+        glassClock = text(.glassClock)
+        clockFont = text(.clockFont)
+        roundedFont = text(.roundedFont)
+        widgets = text(.widgets)
+        widgetsHint = text(.widgetsHint)
+        preview = text(.preview)
+        previewHint = text(.previewHint)
+        weather = text(.weather)
+        weatherHint = text(.weatherHint)
+        weatherPlace = text(.weatherPlace)
+        currentLocation = text(.currentLocation)
+        city = text(.city)
+        cityPlaceholder = text(.cityPlaceholder)
+        locationDenied = text(.locationDenied)
+        fahrenheit = text(.fahrenheit)
+        focus = text(.focus)
+        on = text(.on)
+        off = text(.off)
+        equalizer = text(.equalizer)
+        equalizerHint = text(.equalizerHint)
+        equalizerUnavailable = text(.equalizerUnavailable)
+        reset = text(.reset)
+        welcome = text(.welcome)
+        getStarted = text(.getStarted)
+        weatherStepTitle = text(.weatherStepTitle)
+        weatherStepSubtitle = text(.weatherStepSubtitle)
+        allow = text(.allow)
+        notNow = text(.notNow)
+        lockStepTitle = text(.lockStepTitle)
+        lockStepSubtitle = text(.lockStepSubtitle)
+        continueAction = text(.continueAction)
+        allSet = text(.allSet)
+        allSetSubtitle = text(.allSetSubtitle)
+        openSettings = text(.openSettings)
+        done = text(.done)
+    }
+
+    let liquidGlass: String
+    let liquidGlassHint: String
+    let albumArt: String
+    let albumArtHint: String
+    let albumArtOff: String
+    let albumArtBlurred: String
+    let albumArtFullScreen: String
+    let lockLyrics: String
+    let lockLyricsHint: String
+    let glassClock: String
+    let clockFont: String
+    let roundedFont: String
+    let widgets: String
+    let widgetsHint: String
+    let preview: String
+    let previewHint: String
+    let weather: String
+    let weatherHint: String
+    let weatherPlace: String
+    let currentLocation: String
+    let city: String
+    let cityPlaceholder: String
+    let locationDenied: String
+    let fahrenheit: String
+    let focus: String
+    let on: String
+    let off: String
+    let equalizer: String
+    let equalizerHint: String
+    let equalizerUnavailable: String
+    let reset: String
+    let welcome: String
+    let getStarted: String
+    let weatherStepTitle: String
+    let weatherStepSubtitle: String
+    let allow: String
+    let notNow: String
+    let lockStepTitle: String
+    let lockStepSubtitle: String
+    let continueAction: String
+    let allSet: String
+    let allSetSubtitle: String
+    let openSettings: String
+    let done: String
+
+    static let tables: [AppLanguage: [Key: String]] = [
+        .enUS: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "The open island bends what lies behind it, like glass. Allow Screen Recording to see your windows through it.",
+            .albumArt: "Album art",
+            .albumArtHint: "While a song plays, its cover takes the lock screen after a moment.",
+            .albumArtOff: "Off", .albumArtBlurred: "Blurred", .albumArtFullScreen: "Full Screen",
+            .lockLyrics: "Lyrics",
+            .lockLyricsHint: "The song’s lyrics light up beside its cover. Uses the island’s lyrics.",
+            .glassClock: "Liquid Glass clock",
+            .clockFont: "Clock font", .roundedFont: "Rounded",
+            .widgets: "Widgets",
+            .widgetsHint: "Weather, battery, headphones, Focus and the island’s activities under the clock.",
+            .preview: "Preview Lock Screen…",
+            .previewHint: "Lock screen preview · click anywhere or press Esc to exit",
+            .weather: "Weather",
+            .weatherHint: "The local temperature on the lock screen, from Open-Meteo. Only the place is sent.",
+            .weatherPlace: "Place", .currentLocation: "Current Location", .city: "City",
+            .cityPlaceholder: "City name",
+            .locationDenied: "Location access is off for Notchwise. Allow it in System Settings, or choose a city.",
+            .fahrenheit: "Fahrenheit",
+            .focus: "Focus", .on: "On", .off: "Off",
+            .equalizer: "Equalizer",
+            .equalizerHint: "Shape this app’s sound with five bands. Only the app you tune is changed.",
+            .equalizerUnavailable: "The equalizer needs macOS 14.2 or later.",
+            .reset: "Reset",
+            .welcome: "Welcome to Notchwise", .getStarted: "Get Started",
+            .weatherStepTitle: "Weather at a glance",
+            .weatherStepSubtitle: "Notchwise can use your location to show the local weather on your lock screen.",
+            .allow: "Allow", .notNow: "Not Now",
+            .lockStepTitle: "Your lock screen, reimagined",
+            .lockStepSubtitle: "Your music, a clock in Liquid Glass and lyrics that light up, before you sign in.",
+            .continueAction: "Continue",
+            .allSet: "You’re all set",
+            .allSetSubtitle: "Hover over the island any time. Notchwise lives in your menu bar.",
+            .openSettings: "Open Settings", .done: "Done",
+        ],
+        .ptBR: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "A ilha aberta curva o que está atrás dela, como vidro. Permita a Gravação de Tela para ver suas janelas através dela.",
+            .albumArt: "Capa do álbum",
+            .albumArtHint: "Enquanto uma música toca, a capa ocupa a tela bloqueada depois de um instante.",
+            .albumArtOff: "Desativada", .albumArtBlurred: "Desfocada", .albumArtFullScreen: "Tela Cheia",
+            .lockLyrics: "Letra",
+            .lockLyricsHint: "A letra da música se acende ao lado da capa. Usa a letra da ilha.",
+            .glassClock: "Relógio em Liquid Glass",
+            .clockFont: "Fonte do relógio", .roundedFont: "Arredondada",
+            .widgets: "Widgets",
+            .widgetsHint: "Clima, bateria, fones, Foco e as atividades da ilha abaixo do relógio.",
+            .preview: "Pré-visualizar Tela Bloqueada…",
+            .previewHint: "Pré-visualização da tela bloqueada · clique em qualquer lugar ou pressione Esc para sair",
+            .weather: "Clima",
+            .weatherHint: "A temperatura local na tela bloqueada, pelo Open-Meteo. Só o local é enviado.",
+            .weatherPlace: "Local", .currentLocation: "Localização Atual", .city: "Cidade",
+            .cityPlaceholder: "Nome da cidade",
+            .locationDenied: "O acesso à localização está desativado para o Notchwise. Permita-o nos Ajustes do Sistema ou escolha uma cidade.",
+            .fahrenheit: "Fahrenheit",
+            .focus: "Foco", .on: "Ativado", .off: "Desativado",
+            .equalizer: "Equalizador",
+            .equalizerHint: "Ajuste o som deste app com cinco faixas. Só o app ajustado muda.",
+            .equalizerUnavailable: "O equalizador requer o macOS 14.2 ou posterior.",
+            .reset: "Redefinir",
+            .welcome: "Bem-vindo ao Notchwise", .getStarted: "Começar",
+            .weatherStepTitle: "O clima num relance",
+            .weatherStepSubtitle: "O Notchwise pode usar sua localização para mostrar o clima local na tela bloqueada.",
+            .allow: "Permitir", .notNow: "Agora Não",
+            .lockStepTitle: "Sua tela bloqueada, reinventada",
+            .lockStepSubtitle: "Sua música, um relógio em Liquid Glass e letras que se acendem, antes de você entrar.",
+            .continueAction: "Continuar",
+            .allSet: "Tudo pronto",
+            .allSetSubtitle: "Passe o cursor sobre a ilha quando quiser. O Notchwise fica na barra de menus.",
+            .openSettings: "Abrir Ajustes", .done: "OK",
+        ],
+        .es: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "La isla abierta curva lo que hay detrás, como el vidrio. Permite la grabación de pantalla para ver tus ventanas a través de ella.",
+            .albumArt: "Portada del álbum",
+            .albumArtHint: "Mientras suena una canción, su portada ocupa la pantalla de bloqueo tras un momento.",
+            .albumArtOff: "Desactivada", .albumArtBlurred: "Desenfocada", .albumArtFullScreen: "Pantalla completa",
+            .lockLyrics: "Letra",
+            .lockLyricsHint: "La letra de la canción se ilumina junto a su portada. Usa la letra de la isla.",
+            .glassClock: "Reloj en Liquid Glass",
+            .clockFont: "Tipo de letra del reloj", .roundedFont: "Redondeada",
+            .widgets: "Widgets",
+            .widgetsHint: "El tiempo, la batería, los auriculares, Concentración y las actividades de la isla bajo el reloj.",
+            .preview: "Previsualizar pantalla de bloqueo…",
+            .previewHint: "Vista previa de la pantalla de bloqueo · haz clic en cualquier parte o pulsa Esc para salir",
+            .weather: "Tiempo",
+            .weatherHint: "La temperatura local en la pantalla de bloqueo, de Open-Meteo. Solo se envía el lugar.",
+            .weatherPlace: "Lugar", .currentLocation: "Ubicación actual", .city: "Ciudad",
+            .cityPlaceholder: "Nombre de la ciudad",
+            .locationDenied: "El acceso a la ubicación está desactivado para Notchwise. Permítelo en Ajustes del Sistema o elige una ciudad.",
+            .fahrenheit: "Fahrenheit",
+            .focus: "Concentración", .on: "Activado", .off: "Desactivado",
+            .equalizer: "Ecualizador",
+            .equalizerHint: "Ajusta el sonido de esta app con cinco bandas. Solo cambia la app que ajustas.",
+            .equalizerUnavailable: "El ecualizador requiere macOS 14.2 o posterior.",
+            .reset: "Restablecer",
+            .welcome: "Te damos la bienvenida a Notchwise", .getStarted: "Empezar",
+            .weatherStepTitle: "El tiempo de un vistazo",
+            .weatherStepSubtitle: "Notchwise puede usar tu ubicación para mostrar el tiempo local en la pantalla de bloqueo.",
+            .allow: "Permitir", .notNow: "Ahora no",
+            .lockStepTitle: "Tu pantalla de bloqueo, reinventada",
+            .lockStepSubtitle: "Tu música, un reloj en Liquid Glass y letras que se iluminan, antes de iniciar sesión.",
+            .continueAction: "Continuar",
+            .allSet: "Todo listo",
+            .allSetSubtitle: "Pasa el puntero por la isla cuando quieras. Notchwise vive en la barra de menús.",
+            .openSettings: "Abrir Ajustes", .done: "OK",
+        ],
+        .tr: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "Açık ada, arkasındakini cam gibi büker. Pencerelerinizi içinden görmek için Ekran Kaydı’na izin verin.",
+            .albumArt: "Albüm kapağı",
+            .albumArtHint: "Bir şarkı çalarken kapağı kısa bir süre sonra kilitli ekranı kaplar.",
+            .albumArtOff: "Kapalı", .albumArtBlurred: "Bulanık", .albumArtFullScreen: "Tam Ekran",
+            .lockLyrics: "Şarkı sözleri",
+            .lockLyricsHint: "Şarkının sözleri kapağın yanında yanar. Adanın şarkı sözlerini kullanır.",
+            .glassClock: "Liquid Glass saat",
+            .clockFont: "Saat yazı tipi", .roundedFont: "Yuvarlak",
+            .widgets: "Araç takımları",
+            .widgetsHint: "Saatin altında hava durumu, pil, kulaklık, Odak ve adanın etkinlikleri.",
+            .preview: "Kilitli Ekranı Önizle…",
+            .previewHint: "Kilitli ekran önizlemesi · çıkmak için herhangi bir yere tıklayın veya Esc’ye basın",
+            .weather: "Hava Durumu",
+            .weatherHint: "Kilitli ekranda Open-Meteo’dan yerel sıcaklık. Yalnızca konum gönderilir.",
+            .weatherPlace: "Yer", .currentLocation: "Geçerli Konum", .city: "Şehir",
+            .cityPlaceholder: "Şehir adı",
+            .locationDenied: "Notchwise için konum erişimi kapalı. Sistem Ayarları’nda izin verin veya bir şehir seçin.",
+            .fahrenheit: "Fahrenhayt",
+            .focus: "Odak", .on: "Açık", .off: "Kapalı",
+            .equalizer: "Ekolayzır",
+            .equalizerHint: "Bu uygulamanın sesini beş bantla şekillendirin. Yalnızca ayarladığınız uygulama değişir.",
+            .equalizerUnavailable: "Ekolayzır macOS 14.2 veya sonrasını gerektirir.",
+            .reset: "Sıfırla",
+            .welcome: "Notchwise’a hoş geldiniz", .getStarted: "Başlayın",
+            .weatherStepTitle: "Bir bakışta hava durumu",
+            .weatherStepSubtitle: "Notchwise, kilitli ekranda yerel hava durumunu göstermek için konumunuzu kullanabilir.",
+            .allow: "İzin Ver", .notNow: "Şimdi Değil",
+            .lockStepTitle: "Yeniden tasarlanmış kilitli ekranınız",
+            .lockStepSubtitle: "Oturum açmadan önce müziğiniz, Liquid Glass bir saat ve yanan şarkı sözleri.",
+            .continueAction: "Devam",
+            .allSet: "Her şey hazır",
+            .allSetSubtitle: "İstediğiniz zaman imleci adanın üzerine getirin. Notchwise menü çubuğunuzda yaşar.",
+            .openSettings: "Ayarları Aç", .done: "Bitti",
+        ],
+        .ru: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "Открытый остров преломляет то, что за ним, как стекло. Разрешите запись экрана, чтобы видеть сквозь него свои окна.",
+            .albumArt: "Обложка альбома",
+            .albumArtHint: "Пока играет песня, её обложка через мгновение занимает экран блокировки.",
+            .albumArtOff: "Выкл.", .albumArtBlurred: "Размытая", .albumArtFullScreen: "Во весь экран",
+            .lockLyrics: "Текст песни",
+            .lockLyricsHint: "Текст песни подсвечивается рядом с обложкой. Используется текст из острова.",
+            .glassClock: "Часы Liquid Glass",
+            .clockFont: "Шрифт часов", .roundedFont: "Скруглённый",
+            .widgets: "Виджеты",
+            .widgetsHint: "Погода, аккумулятор, наушники, фокусирование и активности острова под часами.",
+            .preview: "Просмотреть экран блокировки…",
+            .previewHint: "Просмотр экрана блокировки · нажмите в любом месте или Esc, чтобы выйти",
+            .weather: "Погода",
+            .weatherHint: "Местная температура на экране блокировки из Open-Meteo. Передаётся только место.",
+            .weatherPlace: "Место", .currentLocation: "Текущая геопозиция", .city: "Город",
+            .cityPlaceholder: "Название города",
+            .locationDenied: "Доступ к геопозиции для Notchwise выключен. Разрешите его в Системных настройках или выберите город.",
+            .fahrenheit: "Фаренгейт",
+            .focus: "Фокусирование", .on: "Вкл.", .off: "Выкл.",
+            .equalizer: "Эквалайзер",
+            .equalizerHint: "Настройте звук этого приложения пятью полосами. Меняется только настраиваемое приложение.",
+            .equalizerUnavailable: "Для эквалайзера нужна macOS 14.2 или новее.",
+            .reset: "Сбросить",
+            .welcome: "Добро пожаловать в Notchwise", .getStarted: "Начать",
+            .weatherStepTitle: "Погода с первого взгляда",
+            .weatherStepSubtitle: "Notchwise может использовать вашу геопозицию, чтобы показывать местную погоду на экране блокировки.",
+            .allow: "Разрешить", .notNow: "Не сейчас",
+            .lockStepTitle: "Новый экран блокировки",
+            .lockStepSubtitle: "Ваша музыка, часы Liquid Glass и подсвеченный текст песен ещё до входа в систему.",
+            .continueAction: "Продолжить",
+            .allSet: "Всё готово",
+            .allSetSubtitle: "Наведите указатель на остров в любой момент. Notchwise живёт в строке меню.",
+            .openSettings: "Открыть настройки", .done: "Готово",
+        ],
+        .uk: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "Відкритий острів заломлює те, що за ним, як скло. Дозвольте запис екрана, щоб бачити крізь нього свої вікна.",
+            .albumArt: "Обкладинка альбому",
+            .albumArtHint: "Поки грає пісня, її обкладинка за мить займає екран блокування.",
+            .albumArtOff: "Вимк.", .albumArtBlurred: "Розмита", .albumArtFullScreen: "На весь екран",
+            .lockLyrics: "Текст пісні",
+            .lockLyricsHint: "Текст пісні підсвічується поруч з обкладинкою. Використовується текст з острова.",
+            .glassClock: "Годинник Liquid Glass",
+            .clockFont: "Шрифт годинника", .roundedFont: "Заокруглений",
+            .widgets: "Віджети",
+            .widgetsHint: "Погода, акумулятор, навушники, зосередження й активності острова під годинником.",
+            .preview: "Переглянути екран блокування…",
+            .previewHint: "Перегляд екрана блокування · клацніть будь-де або натисніть Esc, щоб вийти",
+            .weather: "Погода",
+            .weatherHint: "Місцева температура на екрані блокування з Open-Meteo. Надсилається лише місце.",
+            .weatherPlace: "Місце", .currentLocation: "Поточне розташування", .city: "Місто",
+            .cityPlaceholder: "Назва міста",
+            .locationDenied: "Доступ до розташування для Notchwise вимкнено. Дозвольте його в Системних параметрах або виберіть місто.",
+            .fahrenheit: "Фаренгейт",
+            .focus: "Зосередження", .on: "Увімк.", .off: "Вимк.",
+            .equalizer: "Еквалайзер",
+            .equalizerHint: "Налаштуйте звук цієї програми п’ятьма смугами. Змінюється лише програма, яку ви налаштовуєте.",
+            .equalizerUnavailable: "Для еквалайзера потрібна macOS 14.2 або новіша.",
+            .reset: "Скинути",
+            .welcome: "Вітаємо в Notchwise", .getStarted: "Почати",
+            .weatherStepTitle: "Погода з першого погляду",
+            .weatherStepSubtitle: "Notchwise може використовувати ваше розташування, щоб показувати місцеву погоду на екрані блокування.",
+            .allow: "Дозволити", .notNow: "Не зараз",
+            .lockStepTitle: "Новий екран блокування",
+            .lockStepSubtitle: "Ваша музика, годинник Liquid Glass і підсвічений текст пісень ще до входу.",
+            .continueAction: "Продовжити",
+            .allSet: "Усе готово",
+            .allSetSubtitle: "Наведіть курсор на острів будь-коли. Notchwise живе в рядку меню.",
+            .openSettings: "Відкрити параметри", .done: "Готово",
+        ],
+        .sk: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "Otvorený ostrov láme to, čo je za ním, ako sklo. Povoľte nahrávanie obrazovky, aby ste cez neho videli svoje okná.",
+            .albumArt: "Obal albumu",
+            .albumArtHint: "Kým hrá skladba, jej obal po chvíli zaplní zamknutú obrazovku.",
+            .albumArtOff: "Vypnutý", .albumArtBlurred: "Rozmazaný", .albumArtFullScreen: "Na celú obrazovku",
+            .lockLyrics: "Text skladby",
+            .lockLyricsHint: "Text skladby sa rozsvieti vedľa jej obalu. Používa text z ostrova.",
+            .glassClock: "Hodiny Liquid Glass",
+            .clockFont: "Písmo hodín", .roundedFont: "Zaoblené",
+            .widgets: "Widgety",
+            .widgetsHint: "Počasie, batéria, slúchadlá, Sústredenie a aktivity ostrova pod hodinami.",
+            .preview: "Zobraziť náhľad zamknutej obrazovky…",
+            .previewHint: "Náhľad zamknutej obrazovky · kliknite kdekoľvek alebo stlačte Esc",
+            .weather: "Počasie",
+            .weatherHint: "Miestna teplota na zamknutej obrazovke z Open-Meteo. Odosiela sa len miesto.",
+            .weatherPlace: "Miesto", .currentLocation: "Aktuálna poloha", .city: "Mesto",
+            .cityPlaceholder: "Názov mesta",
+            .locationDenied: "Prístup k polohe je pre Notchwise vypnutý. Povoľte ho v Systémových nastaveniach alebo vyberte mesto.",
+            .fahrenheit: "Fahrenheit",
+            .focus: "Sústredenie", .on: "Zapnuté", .off: "Vypnuté",
+            .equalizer: "Ekvalizér",
+            .equalizerHint: "Upravte zvuk tejto aplikácie piatimi pásmami. Zmení sa len aplikácia, ktorú upravujete.",
+            .equalizerUnavailable: "Ekvalizér vyžaduje macOS 14.2 alebo novší.",
+            .reset: "Obnoviť",
+            .welcome: "Vitajte v Notchwise", .getStarted: "Začať",
+            .weatherStepTitle: "Počasie na prvý pohľad",
+            .weatherStepSubtitle: "Notchwise môže použiť vašu polohu na zobrazenie miestneho počasia na zamknutej obrazovke.",
+            .allow: "Povoliť", .notNow: "Teraz nie",
+            .lockStepTitle: "Nová zamknutá obrazovka",
+            .lockStepSubtitle: "Vaša hudba, hodiny Liquid Glass a rozsvietené texty ešte pred prihlásením.",
+            .continueAction: "Pokračovať",
+            .allSet: "Všetko je pripravené",
+            .allSetSubtitle: "Kedykoľvek prejdite kurzorom nad ostrov. Notchwise žije v lište ponúk.",
+            .openSettings: "Otvoriť nastavenia", .done: "Hotovo",
+        ],
+        .de: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "Die geöffnete Insel bricht, was hinter ihr liegt, wie Glas. Erlaube die Bildschirmaufnahme, um deine Fenster durch sie zu sehen.",
+            .albumArt: "Albumcover",
+            .albumArtHint: "Während ein Titel läuft, füllt sein Cover nach einem Moment den Sperrbildschirm.",
+            .albumArtOff: "Aus", .albumArtBlurred: "Unscharf", .albumArtFullScreen: "Vollbild",
+            .lockLyrics: "Liedtext",
+            .lockLyricsHint: "Der Liedtext leuchtet neben dem Cover auf. Nutzt die Liedtexte der Insel.",
+            .glassClock: "Uhr in Liquid Glass",
+            .clockFont: "Schrift der Uhr", .roundedFont: "Abgerundet",
+            .widgets: "Widgets",
+            .widgetsHint: "Wetter, Batterie, Kopfhörer, Fokus und die Aktivitäten der Insel unter der Uhr.",
+            .preview: "Sperrbildschirm-Vorschau …",
+            .previewHint: "Vorschau des Sperrbildschirms · irgendwo klicken oder Esc drücken zum Beenden",
+            .weather: "Wetter",
+            .weatherHint: "Die lokale Temperatur auf dem Sperrbildschirm, von Open-Meteo. Nur der Ort wird gesendet.",
+            .weatherPlace: "Ort", .currentLocation: "Aktueller Ort", .city: "Stadt",
+            .cityPlaceholder: "Name der Stadt",
+            .locationDenied: "Der Ortungszugriff ist für Notchwise aus. Erlaube ihn in den Systemeinstellungen oder wähle eine Stadt.",
+            .fahrenheit: "Fahrenheit",
+            .focus: "Fokus", .on: "Ein", .off: "Aus",
+            .equalizer: "Equalizer",
+            .equalizerHint: "Forme den Klang dieser App mit fünf Bändern. Nur die App, die du einstellst, ändert sich.",
+            .equalizerUnavailable: "Der Equalizer benötigt macOS 14.2 oder neuer.",
+            .reset: "Zurücksetzen",
+            .welcome: "Willkommen bei Notchwise", .getStarted: "Los geht’s",
+            .weatherStepTitle: "Das Wetter auf einen Blick",
+            .weatherStepSubtitle: "Notchwise kann deinen Standort nutzen, um das lokale Wetter auf dem Sperrbildschirm zu zeigen.",
+            .allow: "Erlauben", .notNow: "Nicht jetzt",
+            .lockStepTitle: "Dein Sperrbildschirm, neu gedacht",
+            .lockStepSubtitle: "Deine Musik, eine Uhr in Liquid Glass und leuchtende Liedtexte, noch vor der Anmeldung.",
+            .continueAction: "Weiter",
+            .allSet: "Alles bereit",
+            .allSetSubtitle: "Fahre jederzeit über die Insel. Notchwise wohnt in deiner Menüleiste.",
+            .openSettings: "Einstellungen öffnen", .done: "Fertig",
+        ],
+        .fr: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "L’île ouverte courbe ce qui se trouve derrière elle, comme du verre. Autorisez l’enregistrement de l’écran pour voir vos fenêtres à travers.",
+            .albumArt: "Pochette de l’album",
+            .albumArtHint: "Pendant la lecture d’un morceau, sa pochette occupe l’écran verrouillé au bout d’un instant.",
+            .albumArtOff: "Désactivée", .albumArtBlurred: "Floutée", .albumArtFullScreen: "Plein écran",
+            .lockLyrics: "Paroles",
+            .lockLyricsHint: "Les paroles s’illuminent à côté de la pochette. Utilise les paroles de l’île.",
+            .glassClock: "Horloge en Liquid Glass",
+            .clockFont: "Police de l’horloge", .roundedFont: "Arrondie",
+            .widgets: "Widgets",
+            .widgetsHint: "Météo, batterie, écouteurs, Concentration et activités de l’île sous l’horloge.",
+            .preview: "Aperçu de l’écran verrouillé…",
+            .previewHint: "Aperçu de l’écran verrouillé · cliquez n’importe où ou appuyez sur Échap pour quitter",
+            .weather: "Météo",
+            .weatherHint: "La température locale sur l’écran verrouillé, fournie par Open-Meteo. Seul le lieu est envoyé.",
+            .weatherPlace: "Lieu", .currentLocation: "Position actuelle", .city: "Ville",
+            .cityPlaceholder: "Nom de la ville",
+            .locationDenied: "L’accès à la position est désactivé pour Notchwise. Autorisez-le dans Réglages Système ou choisissez une ville.",
+            .fahrenheit: "Fahrenheit",
+            .focus: "Concentration", .on: "Activé", .off: "Désactivé",
+            .equalizer: "Égaliseur",
+            .equalizerHint: "Façonnez le son de cette app sur cinq bandes. Seule l’app réglée change.",
+            .equalizerUnavailable: "L’égaliseur nécessite macOS 14.2 ou ultérieur.",
+            .reset: "Réinitialiser",
+            .welcome: "Bienvenue dans Notchwise", .getStarted: "Commencer",
+            .weatherStepTitle: "La météo d’un coup d’œil",
+            .weatherStepSubtitle: "Notchwise peut utiliser votre position pour afficher la météo locale sur l’écran verrouillé.",
+            .allow: "Autoriser", .notNow: "Plus tard",
+            .lockStepTitle: "Votre écran verrouillé, réinventé",
+            .lockStepSubtitle: "Votre musique, une horloge en Liquid Glass et des paroles qui s’illuminent, avant même de vous connecter.",
+            .continueAction: "Continuer",
+            .allSet: "Tout est prêt",
+            .allSetSubtitle: "Survolez l’île à tout moment. Notchwise vit dans votre barre des menus.",
+            .openSettings: "Ouvrir les réglages", .done: "Terminé",
+        ],
+        .it: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "L’isola aperta curva ciò che c’è dietro, come il vetro. Consenti la registrazione dello schermo per vedere le tue finestre attraverso di essa.",
+            .albumArt: "Copertina dell’album",
+            .albumArtHint: "Mentre suona un brano, dopo un attimo la sua copertina occupa la schermata di blocco.",
+            .albumArtOff: "Disattivata", .albumArtBlurred: "Sfocata", .albumArtFullScreen: "A tutto schermo",
+            .lockLyrics: "Testo",
+            .lockLyricsHint: "Il testo del brano si illumina accanto alla copertina. Usa i testi dell’isola.",
+            .glassClock: "Orologio in Liquid Glass",
+            .clockFont: "Font dell’orologio", .roundedFont: "Arrotondato",
+            .widgets: "Widget",
+            .widgetsHint: "Meteo, batteria, cuffie, Full immersion e le attività dell’isola sotto l’orologio.",
+            .preview: "Anteprima schermata di blocco…",
+            .previewHint: "Anteprima della schermata di blocco · fai clic ovunque o premi Esc per uscire",
+            .weather: "Meteo",
+            .weatherHint: "La temperatura locale sulla schermata di blocco, da Open-Meteo. Viene inviato solo il luogo.",
+            .weatherPlace: "Luogo", .currentLocation: "Posizione attuale", .city: "Città",
+            .cityPlaceholder: "Nome della città",
+            .locationDenied: "L’accesso alla posizione è disattivato per Notchwise. Consentilo in Impostazioni di Sistema o scegli una città.",
+            .fahrenheit: "Fahrenheit",
+            .focus: "Full immersion", .on: "Attiva", .off: "Disattiva",
+            .equalizer: "Equalizzatore",
+            .equalizerHint: "Modella il suono di questa app con cinque bande. Cambia solo l’app che regoli.",
+            .equalizerUnavailable: "L’equalizzatore richiede macOS 14.2 o versioni successive.",
+            .reset: "Ripristina",
+            .welcome: "Benvenuto in Notchwise", .getStarted: "Inizia",
+            .weatherStepTitle: "Il meteo a colpo d’occhio",
+            .weatherStepSubtitle: "Notchwise può usare la tua posizione per mostrare il meteo locale sulla schermata di blocco.",
+            .allow: "Consenti", .notNow: "Non ora",
+            .lockStepTitle: "La tua schermata di blocco, reinventata",
+            .lockStepSubtitle: "La tua musica, un orologio in Liquid Glass e testi che si illuminano, prima di accedere.",
+            .continueAction: "Continua",
+            .allSet: "È tutto pronto",
+            .allSetSubtitle: "Passa sull’isola quando vuoi. Notchwise vive nella barra dei menu.",
+            .openSettings: "Apri Impostazioni", .done: "Fine",
+        ],
+        .ja: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "開いたアイランドが背後をガラスのように屈折させます。ウインドウを透かして見るには画面収録を許可してください。",
+            .albumArt: "アルバムアートワーク",
+            .albumArtHint: "曲の再生中、少しするとそのアートワークがロック画面いっぱいに表示されます。",
+            .albumArtOff: "オフ", .albumArtBlurred: "ぼかし", .albumArtFullScreen: "フルスクリーン",
+            .lockLyrics: "歌詞",
+            .lockLyricsHint: "アートワークの横で歌詞が光ります。アイランドの歌詞を使います。",
+            .glassClock: "Liquid Glassの時計",
+            .clockFont: "時計のフォント", .roundedFont: "丸ゴシック",
+            .widgets: "ウィジェット",
+            .widgetsHint: "時計の下に天気、バッテリー、ヘッドフォン、集中モード、アイランドのアクティビティを表示します。",
+            .preview: "ロック画面をプレビュー…",
+            .previewHint: "ロック画面のプレビュー · どこかをクリックするかEscキーで終了",
+            .weather: "天気",
+            .weatherHint: "Open-Meteoによる現地の気温をロック画面に表示します。送信されるのは場所だけです。",
+            .weatherPlace: "場所", .currentLocation: "現在地", .city: "都市",
+            .cityPlaceholder: "都市名",
+            .locationDenied: "Notchwiseの位置情報へのアクセスがオフです。システム設定で許可するか、都市を選んでください。",
+            .fahrenheit: "華氏",
+            .focus: "集中モード", .on: "オン", .off: "オフ",
+            .equalizer: "イコライザ",
+            .equalizerHint: "5つの帯域でこのアプリの音を調整します。変わるのは調整したアプリだけです。",
+            .equalizerUnavailable: "イコライザにはmacOS 14.2以降が必要です。",
+            .reset: "リセット",
+            .welcome: "Notchwiseへようこそ", .getStarted: "はじめる",
+            .weatherStepTitle: "天気をひと目で",
+            .weatherStepSubtitle: "Notchwiseは位置情報を使って、ロック画面に現地の天気を表示できます。",
+            .allow: "許可", .notNow: "今はしない",
+            .lockStepTitle: "生まれ変わったロック画面",
+            .lockStepSubtitle: "サインイン前から、音楽、Liquid Glassの時計、光る歌詞を。",
+            .continueAction: "続ける",
+            .allSet: "準備ができました",
+            .allSetSubtitle: "いつでもアイランドにポインタを重ねてください。Notchwiseはメニューバーにいます。",
+            .openSettings: "設定を開く", .done: "完了",
+        ],
+        .ko: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "열린 아일랜드가 뒤에 있는 것을 유리처럼 굴절시킵니다. 윈도우가 비쳐 보이게 하려면 화면 기록을 허용하십시오.",
+            .albumArt: "앨범 아트",
+            .albumArtHint: "노래가 재생되는 동안 잠시 후 앨범 아트가 잠금 화면을 채웁니다.",
+            .albumArtOff: "끔", .albumArtBlurred: "흐리게", .albumArtFullScreen: "전체 화면",
+            .lockLyrics: "가사",
+            .lockLyricsHint: "앨범 아트 옆에서 가사가 빛납니다. 아일랜드의 가사를 사용합니다.",
+            .glassClock: "Liquid Glass 시계",
+            .clockFont: "시계 서체", .roundedFont: "둥근 서체",
+            .widgets: "위젯",
+            .widgetsHint: "시계 아래에 날씨, 배터리, 헤드폰, 집중 모드 및 아일랜드의 활동을 표시합니다.",
+            .preview: "잠금 화면 미리보기…",
+            .previewHint: "잠금 화면 미리보기 · 아무 곳이나 클릭하거나 Esc를 눌러 종료",
+            .weather: "날씨",
+            .weatherHint: "Open-Meteo의 현지 기온을 잠금 화면에 표시합니다. 위치만 전송됩니다.",
+            .weatherPlace: "장소", .currentLocation: "현재 위치", .city: "도시",
+            .cityPlaceholder: "도시 이름",
+            .locationDenied: "Notchwise의 위치 접근이 꺼져 있습니다. 시스템 설정에서 허용하거나 도시를 선택하십시오.",
+            .fahrenheit: "화씨",
+            .focus: "집중 모드", .on: "켬", .off: "끔",
+            .equalizer: "이퀄라이저",
+            .equalizerHint: "다섯 개 대역으로 이 앱의 사운드를 조절합니다. 조절한 앱만 바뀝니다.",
+            .equalizerUnavailable: "이퀄라이저를 사용하려면 macOS 14.2 이상이 필요합니다.",
+            .reset: "재설정",
+            .welcome: "Notchwise에 오신 것을 환영합니다", .getStarted: "시작하기",
+            .weatherStepTitle: "한눈에 보는 날씨",
+            .weatherStepSubtitle: "Notchwise는 위치를 사용해 잠금 화면에 현지 날씨를 표시할 수 있습니다.",
+            .allow: "허용", .notNow: "나중에",
+            .lockStepTitle: "새롭게 바뀐 잠금 화면",
+            .lockStepSubtitle: "로그인하기 전부터 음악, Liquid Glass 시계, 빛나는 가사를.",
+            .continueAction: "계속",
+            .allSet: "모두 준비되었습니다",
+            .allSetSubtitle: "언제든지 아일랜드 위로 포인터를 가져가십시오. Notchwise는 메뉴 막대에 있습니다.",
+            .openSettings: "설정 열기", .done: "완료",
+        ],
+        .zhHans: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "展开的灵动岛会像玻璃一样折射其后的内容。允许“录屏”即可透过它看到你的窗口。",
+            .albumArt: "专辑插图",
+            .albumArtHint: "播放歌曲时，片刻后其封面会铺满锁定屏幕。",
+            .albumArtOff: "关闭", .albumArtBlurred: "模糊", .albumArtFullScreen: "全屏",
+            .lockLyrics: "歌词",
+            .lockLyricsHint: "歌词会在封面旁亮起。使用灵动岛的歌词。",
+            .glassClock: "Liquid Glass 时钟",
+            .clockFont: "时钟字体", .roundedFont: "圆体",
+            .widgets: "小组件",
+            .widgetsHint: "在时钟下方显示天气、电池、耳机、专注模式和灵动岛的活动。",
+            .preview: "预览锁定屏幕…",
+            .previewHint: "锁定屏幕预览 · 点按任意位置或按 Esc 键退出",
+            .weather: "天气",
+            .weatherHint: "在锁定屏幕上显示来自 Open-Meteo 的本地气温。只会发送位置。",
+            .weatherPlace: "地点", .currentLocation: "当前位置", .city: "城市",
+            .cityPlaceholder: "城市名称",
+            .locationDenied: "Notchwise 的定位访问已关闭。请在“系统设置”中允许，或选择一个城市。",
+            .fahrenheit: "华氏度",
+            .focus: "专注模式", .on: "开", .off: "关",
+            .equalizer: "均衡器",
+            .equalizerHint: "用五个频段调整此 App 的声音。只有你调整的 App 会改变。",
+            .equalizerUnavailable: "均衡器需要 macOS 14.2 或更高版本。",
+            .reset: "复位",
+            .welcome: "欢迎使用 Notchwise", .getStarted: "开始使用",
+            .weatherStepTitle: "天气一目了然",
+            .weatherStepSubtitle: "Notchwise 可使用你的位置在锁定屏幕上显示本地天气。",
+            .allow: "允许", .notNow: "以后",
+            .lockStepTitle: "焕然一新的锁定屏幕",
+            .lockStepSubtitle: "登录之前，就有你的音乐、Liquid Glass 时钟和会亮起的歌词。",
+            .continueAction: "继续",
+            .allSet: "一切就绪",
+            .allSetSubtitle: "随时将指针移到灵动岛上。Notchwise 就在菜单栏中。",
+            .openSettings: "打开设置", .done: "完成",
+        ],
+        .zhTW: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄製」即可透過它看到你的視窗。",
+            .albumArt: "專輯插圖",
+            .albumArtHint: "播放歌曲時，片刻後其封面會佔滿鎖定畫面。",
+            .albumArtOff: "關閉", .albumArtBlurred: "模糊", .albumArtFullScreen: "全螢幕",
+            .lockLyrics: "歌詞",
+            .lockLyricsHint: "歌詞會在封面旁亮起。使用動態島的歌詞。",
+            .glassClock: "Liquid Glass 時鐘",
+            .clockFont: "時鐘字體", .roundedFont: "圓體",
+            .widgets: "小工具",
+            .widgetsHint: "在時鐘下方顯示天氣、電池、耳機、專注模式和動態島的活動。",
+            .preview: "預覽鎖定畫面⋯",
+            .previewHint: "鎖定畫面預覽 · 按一下任意位置或按 Esc 鍵離開",
+            .weather: "天氣",
+            .weatherHint: "在鎖定畫面上顯示來自 Open-Meteo 的本地氣溫。只會傳送位置。",
+            .weatherPlace: "地點", .currentLocation: "目前位置", .city: "城市",
+            .cityPlaceholder: "城市名稱",
+            .locationDenied: "Notchwise 的定位取用權限已關閉。請在「系統設定」中允許，或選擇一個城市。",
+            .fahrenheit: "華氏",
+            .focus: "專注模式", .on: "開啟", .off: "關閉",
+            .equalizer: "等化器",
+            .equalizerHint: "用五個頻段調整此 App 的聲音。只有你調整的 App 會改變。",
+            .equalizerUnavailable: "等化器需要 macOS 14.2 或以上版本。",
+            .reset: "重置",
+            .welcome: "歡迎使用 Notchwise", .getStarted: "開始使用",
+            .weatherStepTitle: "天氣一目了然",
+            .weatherStepSubtitle: "Notchwise 可使用你的位置在鎖定畫面上顯示本地天氣。",
+            .allow: "允許", .notNow: "稍後",
+            .lockStepTitle: "煥然一新的鎖定畫面",
+            .lockStepSubtitle: "登入之前，就有你的音樂、Liquid Glass 時鐘和會亮起的歌詞。",
+            .continueAction: "繼續",
+            .allSet: "一切就緒",
+            .allSetSubtitle: "隨時將指標移到動態島上。Notchwise 就在選單列中。",
+            .openSettings: "打開設定", .done: "完成",
+        ],
+        .zhHK: [
+            .liquidGlass: "Liquid Glass",
+            .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄影」即可透過它看到你的視窗。",
+            .albumArt: "專輯插圖",
+            .albumArtHint: "播放歌曲時，片刻後其封面會佔滿鎖定畫面。",
+            .albumArtOff: "關閉", .albumArtBlurred: "模糊", .albumArtFullScreen: "全螢幕",
+            .lockLyrics: "歌詞",
+            .lockLyricsHint: "歌詞會在封面旁亮起。使用動態島的歌詞。",
+            .glassClock: "Liquid Glass 時鐘",
+            .clockFont: "時鐘字體", .roundedFont: "圓體",
+            .widgets: "小工具",
+            .widgetsHint: "在時鐘下方顯示天氣、電池、耳機、專注模式和動態島的活動。",
+            .preview: "預覽鎖定畫面⋯",
+            .previewHint: "鎖定畫面預覽 · 按一下任何位置或按 Esc 鍵離開",
+            .weather: "天氣",
+            .weatherHint: "在鎖定畫面上顯示來自 Open-Meteo 的本地氣溫。只會傳送位置。",
+            .weatherPlace: "地點", .currentLocation: "目前位置", .city: "城市",
+            .cityPlaceholder: "城市名稱",
+            .locationDenied: "Notchwise 的定位存取權已關閉。請在「系統設定」中允許，或選擇一個城市。",
+            .fahrenheit: "華氏",
+            .focus: "專注模式", .on: "開啟", .off: "關閉",
+            .equalizer: "等化器",
+            .equalizerHint: "用五個頻段調整此 App 的聲音。只有你調整的 App 會改變。",
+            .equalizerUnavailable: "等化器需要 macOS 14.2 或以上版本。",
+            .reset: "重設",
+            .welcome: "歡迎使用 Notchwise", .getStarted: "開始使用",
+            .weatherStepTitle: "天氣一目了然",
+            .weatherStepSubtitle: "Notchwise 可使用你的位置在鎖定畫面上顯示本地天氣。",
+            .allow: "允許", .notNow: "稍後",
+            .lockStepTitle: "煥然一新的鎖定畫面",
+            .lockStepSubtitle: "登入之前，就有你的音樂、Liquid Glass 時鐘和會亮起的歌詞。",
+            .continueAction: "繼續",
+            .allSet: "一切就緒",
+            .allSetSubtitle: "隨時將指標移到動態島上。Notchwise 就在選單列中。",
+            .openSettings: "打開設定", .done: "完成",
+        ],
+    ]
+}
+
+extension FeatureStrings {
+    static func notchExtras(_ language: AppLanguage) -> NotchExtrasStrings {
+        NotchExtrasStrings(NotchExtrasStrings.tables[language] ?? [:], fallback: NotchExtrasStrings.tables[.enUS] ?? [:])
+    }
+}

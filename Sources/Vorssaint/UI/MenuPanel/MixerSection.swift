@@ -890,6 +890,7 @@ private struct MixerRow: View {
     let togglePin: () -> Void
     let moveUp: (() -> Void)?
     let moveDown: (() -> Void)?
+    @State private var showingEqualizer = false
 
     private var arrangementStrings: MixerFeatureStrings { FeatureStrings.mixer(l10n.language) }
     private var sharingStrings: MixerScreenSharingStrings { .localized(l10n.language) }
@@ -1003,6 +1004,20 @@ private struct MixerRow: View {
                         .help(l10n.s.mixerResetTooltip)
                         .opacity(isAtUnity ? 0 : 1)
                         .disabled(isAtUnity)
+
+                        if app.persistenceID != nil {
+                            Button { showingEqualizer = true } label: {
+                                Image(systemName: "slider.vertical.3")
+                                    .font(.system(size: 10))
+                                    .foregroundStyle(MixerEqualizer.isActive(mixer.equalizerGains(for: app))
+                                                     ? Color.accentColor : Color.secondary)
+                                    .frame(width: 16)
+                            }
+                            .buttonStyle(.plain)
+                            .help(FeatureStrings.notchExtras(l10n.language).equalizer)
+                            .accessibilityLabel(FeatureStrings.notchExtras(l10n.language).equalizer)
+                            .popover(isPresented: $showingEqualizer, arrowEdge: .bottom) { MixerEqualizerEditor(app: app) }
+                        }
 
                         Button {
                             mixer.toggleMute(app)

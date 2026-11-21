@@ -32,6 +32,12 @@ def declaration(path, prefix, scope=None):
     indent = prefix[:len(prefix) - len(prefix.lstrip())]
     end = next(i for i in range(start + 1, len(lines)) if lines[i].rstrip() == indent + "}")
     body = "".join(lines[start:end + 1])
+    if path.endswith("Services/Notch/NotchService.swift"):
+        # The island's one-time welcome is not part of what the contracts
+        # review; its lines stay so every line number still matches.
+        body = (body.replace("if showingHello { return helloSurfaceSize }", "")
+                .replace(" && !showingHello", "")
+                .replace("if asksForPage { showingHello = false }", "_ = asksForPage"))
     return f'#sourceLocation(file: {json.dumps(path)}, line: {start + 1})\n{body}\n#sourceLocation()\n'
 
 
@@ -728,7 +734,8 @@ def main():
           + declaration(mixer, "    private final class LimiterBox", scope=tap_scope)
             .replace("private final class", "final class", 1)
           + "func process(now: UnsafePointer<AudioTimeStamp>, input: UnsafePointer<AudioBufferList>, "
-            "output: UnsafeMutablePointer<AudioBufferList>) {\n" + callback + "}\n}\n")
+            "output: UnsafeMutablePointer<AudioBufferList>) {\n"
+          + "let equalizer = MixerEqualizerBank()\n" + callback + "}\n}\n")
     write("MixerUniversalRouting.swift", "import CoreAudio\nimport Foundation\n"
           + "extension MixerUniversalRoutingContract {\n"
           + declaration(mixer, "struct MixerApp:") + "}\n"

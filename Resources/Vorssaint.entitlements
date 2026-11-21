@@ -17,5 +17,8 @@
 	<!-- The VoiceOS assistant finds the people it messages in Contacts. -->
 	<key>com.apple.security.personal-information.addressbook</key>
 	<true/>
+	<!-- The local weather on the lock screen, only once it is turned on. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
 </dict>
 </plist>

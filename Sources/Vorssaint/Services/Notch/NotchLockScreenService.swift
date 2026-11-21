@@ -17,16 +17,19 @@ final class NotchLockScreenService {
     static let shared = NotchLockScreenService()
 
     private struct Frames: Equatable {
-        var player: CGRect?
-        var row: CGRect?
+        var scene: CGRect?
         var island: CGRect?
         /// The island itself inside its window, at the camera's fitted size.
         var islandSurface: CGRect?
     }
 
     private let model = NotchLockScreenModel()
-    /// The player and the line of activities.
+    private lazy var sceneState = NotchLockSceneState(model: model)
+    /// The scene over the main display: the clock, the widgets and the music.
     private var scene: [NotchLockScreenPanel] = []
+    /// Lets clicks through everywhere but the players.
+    private var pointerTimer: Timer?
+    private var previewPanel: NotchLockScenePreviewPanel?
     private var island: NotchLockScreenPanel?
     private var space: NotchOverlaySpace?
     private var playbackSubscription: AnyCancellable?
@@ -74,14 +77,19 @@ final class NotchLockScreenService {
         AudioServicesPlaySystemSoundWithCompletion(sound) { AudioServicesDisposeSystemSoundID(sound) }
     }
 
+    /// The display macOS draws the clock and the password field on.
+    private static var mainScreen: NSScreen? {
+        let main = CGMainDisplayID()
+        return NSScreen.screens.first(where: { $0.notchDisplayID == main }) ?? NSScreen.screens.first
+    }
+
     /// Where each part goes on the displays as they are now.
     private static func frames() -> Frames {
         var frames = Frames()
         // macOS draws the clock and the password field on the main display.
         let main = CGMainDisplayID()
-        if let screen = (NSScreen.screens.first(where: { $0.notchDisplayID == main }) ?? NSScreen.screens.first)?.frame {
-            frames.player = NotchLockScreenLayout.playerFrame(in: screen)
-            frames.row = NotchLockScreenLayout.rowFrame(in: screen)
+        if let screen = Self.mainScreen?.frame, screen.width > 0, screen.height > 0 {
+            frames.scene = screen
         }
         // The island's own reading of its camera, with the fit the person set.
         let geometry = NotchService.shared.geometry
@@ -110,14 +118,13 @@ final class NotchLockScreenService {
             timeLeft: NotchCalendarSupport.showsTimeLeft())
         if model.gates != gates { model.gates = gates }
         var scene: [NotchLockScreenPanel] = []
-        // Without the Music section there is no player to show or to click.
-        if gates.music, let frame = frames.player {
-            // The one part that takes clicks: the player's buttons and timeline.
-            scene.append(Self.makePanel(frame: frame, interactive: true,
-                                        content: NotchLockScreenPlayer(model: model, size: frame.size)))
-        }
-        if let frame = frames.row {
-            scene.append(Self.makePanel(frame: frame, content: NotchLockScreenActivities(model: model, size: frame.size)))
+        if let frame = frames.scene, let screen = Self.mainScreen {
+            // The players are the one part that takes clicks; the rest of
+            // the scene lets them through to the lock screen.
+            let panel = Self.makePanel(frame: frame, interactive: true,
+                                       content: NotchLockSceneView(state: sceneState, model: model, screen: screen))
+            panel.ignoresMouseEvents = true
+            scene.append(panel)
         }
         let island = frames.island.flatMap { frame in
             frames.islandSurface.map { surface in
@@ -141,6 +148,10 @@ final class NotchLockScreenService {
             let work = DispatchWorkItem { [weak self] in self?.model.padlockOpen = false }
             padlockWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+        }
+        if !scene.isEmpty {
+            sceneState.begin(preview: false)
+            startPointerTracking()
         }
         for panel in panels {
             panel.alphaValue = 0
@@ -184,6 +195,9 @@ final class NotchLockScreenService {
             AgentUsageService.shared.pause()
         }
         playbackSubscription = nil
+        pointerTimer?.invalidate()
+        pointerTimer = nil
+        if !scene.isEmpty { sceneState.end() }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         padlockWork?.cancel()
@@ -211,6 +225,64 @@ final class NotchLockScreenService {
             // starts there, or the island would fade while the padlock opens.
             DispatchQueue.main.async { Self.fadeOut(island, after: 0.55, completion: finished) }
         }
+    }
+
+    /// Over the lock screen only the players take clicks; everywhere else
+    /// they pass through, so nothing of the scene stands in the way.
+    private func startPointerTracking() {
+        pointerTimer?.invalidate()
+        let timer = Timer(timeInterval: 1 / 20, repeats: true) { [weak self] _ in
+            guard let self else { return }
+            let pointer = NSEvent.mouseLocation
+            for panel in self.scene {
+                let local = CGPoint(x: pointer.x - panel.frame.minX, y: panel.frame.maxY - pointer.y)
+                let hit = self.sceneState.interactiveRects.contains { $0.contains(local) }
+                if panel.ignoresMouseEvents == hit { panel.ignoresMouseEvents = !hit }
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        pointerTimer = timer
+    }
+
+    // MARK: Preview
+
+    /// The scene over the desktop as it would show when locked, until a
+    /// click or Escape. Unlocked, it needs no Space of its own.
+    func preview() {
+        guard previewPanel == nil, space == nil, let screen = Self.mainScreen else { return }
+        let state = NotchLockSceneState(model: model)
+        let panel = NotchLockScenePreviewPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                               backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .screenSaver
+        panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        panel.isReleasedWhenClosed = false
+        panel.animationBehavior = .none
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.onClose = { [weak self] in self?.endPreview() }
+        let host = NSHostingView(rootView: NotchLockSceneView(state: state, model: model, screen: screen,
+                                                              endPreview: { [weak self] in self?.endPreview() }))
+        host.frame = CGRect(origin: .zero, size: screen.frame.size)
+        panel.contentView = host
+        panel.setFrame(screen.frame, display: false)
+        panel.previewState = state
+        NotchMusicService.shared.start()
+        state.begin(preview: true)
+        panel.alphaValue = 0
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.35; panel.animator().alphaValue = 1 }
+        previewPanel = panel
+    }
+
+    func endPreview() {
+        guard let panel = previewPanel else { return }
+        previewPanel = nil
+        panel.previewState?.end()
+        NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; panel.animator().alphaValue = 0 },
+                                            completionHandler: { panel.orderOut(nil) })
     }
 
     private static func fadeOut(_ panel: NSPanel, after delay: TimeInterval, completion: @escaping () -> Void) {
@@ -287,6 +359,15 @@ private enum NotchWindowServerFade {
         var id = UInt32(window.windowNumber)
         return bridge.setAlpha(bridge.connection, &id, 1, 0, Float(duration)) == 0
     }
+}
+
+/// The preview takes Escape, which ends it.
+final class NotchLockScenePreviewPanel: NSPanel {
+    var onClose: (() -> Void)?
+    var previewState: NotchLockSceneState?
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    override func cancelOperation(_ sender: Any?) { onClose?() }
 }
 
 /// Never key and never main: while the Mac is locked every keystroke belongs

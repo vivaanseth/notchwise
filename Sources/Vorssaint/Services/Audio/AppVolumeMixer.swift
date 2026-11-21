@@ -786,6 +786,22 @@ final class AppVolumeMixer: ObservableObject {
         reconcileEngines(with: apps)
     }
 
+    /// The app's equalizer, saved under the same key as its volume.
+    @Published private(set) var equalizerRevision = 0
+
+    func equalizerGains(for app: MixerApp) -> [Double] { MixerEqualizer.gains(for: app.persistenceID) }
+
+    func setEqualizer(_ gains: [Double], for app: MixerApp) {
+        guard !app.isBypassed, app.persistenceID != nil else { return }
+        MixerEqualizer.set(gains, for: app.persistenceID)
+        equalizerRevision += 1
+        engineRecovery.clear(app.id)
+        let current = apps.first(where: { $0.id == app.id }) ?? app
+        if let engine = engines[app.id] { engine.setEqualizer(MixerEqualizer.gains(for: app.persistenceID)) }
+        applyRouting(for: current)
+        reconcileEngines(with: apps)
+    }
+
     func setOutputDeviceUID(_ uid: String?, for app: MixerApp) {
         guard !app.isBypassed else { return }
         if uid == MixerRoutingSupport.airPlaySpeakerChoiceID {
@@ -987,6 +1003,7 @@ final class AppVolumeMixer: ObservableObject {
            engine.tappedObjects == app.audioObjects,
            engine.outputDeviceUID == targetOutputDeviceUID {
             engine.gain = MixerRoutingSupport.gain(forVolume: app.volume)
+            engine.setEqualizer(MixerEqualizer.gains(for: app.persistenceID))
             return
         }
         // A tap needs a volume, per-app output or universal output request.
@@ -1037,10 +1054,12 @@ final class AppVolumeMixer: ObservableObject {
             return
         }
 
+        let equalizer = MixerEqualizer.gains(for: app.persistenceID)
         buildQueue.async { [weak self] in
             let engine = TapGainEngine(objects: app.audioObjects,
                                        gain: MixerRoutingSupport.gain(forVolume: app.volume),
                                        outputDeviceUID: targetOutputDeviceUID)
+            engine?.setEqualizer(equalizer)
             DispatchQueue.main.async {
                 guard let self else {
                     engine?.stop()
@@ -1141,6 +1160,7 @@ final class AppVolumeMixer: ObservableObject {
 
     private func rowMayBeTapped(_ app: MixerApp) -> Bool {
         guard !app.isBypassed else { return false }
+        if MixerEqualizer.isActive(for: app.persistenceID) { return true }
         return MixerRoutingSupport.rowMayBeTapped(
             savedVolume: storedVolume(for: app.identity, saved: savedVolumes()),
             savedRouteUID: storedRoute(for: app.identity, saved: savedOutputDeviceUIDs()),
@@ -1150,6 +1170,9 @@ final class AppVolumeMixer: ObservableObject {
 
     private func appNeedsEngine(_ app: MixerApp) -> Bool {
         guard !app.isBypassed else { return false }
+        // A shaped sound plays through the tap, as a changed volume does.
+        if !app.audioObjects.isEmpty, app.effectiveOutputDeviceUID != nil,
+           MixerEqualizer.isActive(for: app.persistenceID) { return true }
         // A universal route and its effective output come from one snapshot.
         // The picker may already show the next successful choice, but that
         // must not dismantle this route before its replacement is ready.
@@ -2489,7 +2512,13 @@ private protocol GainEngine: AnyObject {
     /// unannounced, and corrects the tap's level for it. Unless `immediately`,
     /// at most once a second, however often it is asked.
     func refreshLevelCompensation(immediately: Bool)
+    /// The app's equalizer, flat for none.
+    func setEqualizer(_ gains: [Double])
     func stop()
+}
+
+extension GainEngine {
+    func setEqualizer(_ gains: [Double]) {}
 }
 
 /// Keeps a tap's level correct for the outputs its processes play to.
@@ -2839,6 +2868,8 @@ private final class TapGainEngine: GainEngine {
     /// Multiplies the gain to give back what the tap took from the app's
     /// output. Same one-float exchange as the gain.
     private let compensationBox = AtomicFloatBox(1)
+    private let equalizer = MixerEqualizerBank()
+    private var equalizerRate: Double = 48000
     private let cycleBox = AtomicCycleBox()
     private let releaseBox = ReleaseBox(BoostLimiter.release(sampleRate: 48000))
     var renderCycles: UInt64 { cycleBox.value }
@@ -2889,6 +2920,8 @@ private final class TapGainEngine: GainEngine {
 
         let box = gainBox
         let sampleRate = Self.nominalSampleRate(of: aggregateID)
+        equalizerRate = sampleRate
+        let equalizer = self.equalizer
         let ramp = TapLevelRamp()
         // A boost pushes loud samples past full scale, and clamping the
         // overshoot flattens every peak into audible crackle (issue #326).
@@ -2920,6 +2953,8 @@ private final class TapGainEngine: GainEngine {
             let frames = MixerRender.render(source: inputBuffers[tapIndex],
                                             into: outputBuffers,
                                             gain: gain)
+            // Shaped before the limiter, which then catches what a boost lifts.
+            equalizer.process(outputBuffers)
             // Draining delayed audio alone must not hide a stalled capture
             // from the engine's recovery check.
             guard frames > 0 else { return }
@@ -2943,6 +2978,8 @@ private final class TapGainEngine: GainEngine {
     }
 
     func refreshLevelCompensation(immediately: Bool) { levelWatch?.refresh(immediately: immediately) }
+
+    func setEqualizer(_ gains: [Double]) { equalizer.update(gains: gains, sampleRate: equalizerRate) }
 
     /// Keeps the limiter's recovery honest when the output device changes its
     /// rate under a running engine.

@@ -77,8 +77,11 @@ final class NotchAccessoryService: NSObject {
             let text = FeatureStrings.notchActivities(L10n.shared.language)
             // The status stays short beside its icon, so the name gets a
             // whole wing to itself before it has to be shortened.
+            // Headphones that already report their charge show it on a ring.
+            let charge = SystemMonitor.shared.snapshot.peripheralBatterySample.devices.first { $0.name == name }?.percent
             self.enqueue(NotchNotice(event: .accessory, title: text.connected, detail: name,
-                symbol: NotchAccessorySupport.symbol(name: name, majorClass: majorClass, minorClass: minorClass)),
+                symbol: NotchAccessorySupport.symbol(name: name, majorClass: majorClass, minorClass: minorClass),
+                level: charge.map { Double($0) / 100 }),
                          device: name)
         case let .disconnected(name):
             if let name { pending.removeAll { $0.device == name } }

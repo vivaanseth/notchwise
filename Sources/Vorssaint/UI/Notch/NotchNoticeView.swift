@@ -19,11 +19,25 @@ struct NotchNoticeView: View {
         case .agents: return notice.symbol.hasPrefix("exclamationmark") ? .orange : notice.agent?.tint ?? .white
         // The timer's notice keeps the orange its strip and page wear.
         case .timer: return .orange
+        case .focus: return notice.isOn ? Self.focusPurple : Color(white: 0.55)
+        case .battery:
+            if notice.symbol == NotchNotice.lowBatterySymbol { return Self.batteryRed }
+            return notice.symbol == "bolt.fill" ? Self.batteryGreen : .white
         default: return .white
         }
     }
-    /// The words of a timer's notice share its orange too.
-    private var textTint: Color { notice.event == .timer ? .orange : .white }
+    /// The words of a timer's notice share its orange too, as a Focus's
+    /// its colour and a low battery's its red.
+    private var textTint: Color {
+        switch notice.event {
+        case .timer, .focus: return tint
+        case .battery: return notice.symbol == NotchNotice.lowBatterySymbol ? Self.batteryRed : .white
+        default: return .white
+        }
+    }
+    static let batteryGreen = Color(red: 0.19, green: 0.82, blue: 0.35)
+    static let batteryRed = Color(red: 1, green: 0.27, blue: 0.23)
+    static let focusPurple = Color(red: 0.49, green: 0.48, blue: 1)
     /// With the companion on, it stands in for the symbol, and reacts unless
     /// its reactions are off.
     private var companionReaction: NotchMascotReaction? {
@@ -96,7 +110,7 @@ struct NotchNoticeView: View {
                         NotchTrackArtwork(size: min(18, geometry.stripHeight - 6))
                     } else {
                         Image(systemName: notice.symbol)
-                            .font(.system(size: 14, weight: .medium))
+                            .font(.system(size: notice.event == .battery ? 12 : 14, weight: notice.event == .battery ? .bold : .medium))
                             .foregroundStyle(tint)
                     }
                 }
@@ -124,6 +138,26 @@ struct NotchNoticeView: View {
                 .foregroundStyle(NotchStyle.primary)
                 .lineLimit(NotchNotificationBannerLayout.messageLines(stripHeight: geometry.stripHeight))
                 .frame(maxWidth: .infinity, alignment: .trailing)
+        } else if notice.event == .accessory, let level = notice.level {
+            // Headphones read their charge on a ring, red once it runs low.
+            HStack(spacing: 6) {
+                Text("\(Int((level * 100).rounded()))%")
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                NotchBatteryRing(value: level, color: level <= 0.2 ? Self.batteryRed : Self.batteryGreen)
+                    .frame(width: 16, height: 16)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        } else if notice.event == .battery, let percent = notice.percent {
+            HStack(spacing: 6) {
+                Text(notice.detail)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(textTint)
+                    .monospacedDigit()
+                NotchBatteryGlyph(level: percent, color: percent <= 20 && notice.symbol != "bolt.fill"
+                                  ? Self.batteryRed : Self.batteryGreen)
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         } else if let level = notice.level {
             NotchMeter(value: level, height: 5, tint: tint)
                 .animation(reduceMotion ? nil : NotchStyle.Motion.follow, value: level)
@@ -170,5 +204,43 @@ struct NotchExpandedLevelView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(notice.accessibilityText)
+    }
+}
+
+/// The Mac's battery as a small glyph filled to its charge.
+struct NotchBatteryGlyph: View {
+    var level: Int
+    var color: Color
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 3.5, style: .continuous).stroke(Color.white.opacity(0.4), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 2, style: .continuous).fill(color)
+                    .frame(width: max(2, 19 * CGFloat(min(100, max(0, level))) / 100))
+                    .padding(2)
+            }
+            .frame(width: 24, height: 12)
+            RoundedRectangle(cornerRadius: 1).fill(Color.white.opacity(0.4)).frame(width: 1.5, height: 4)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A charge as a ring that fills clockwise from the top.
+struct NotchBatteryRing: View {
+    var value: Double
+    var color: Color
+    var track: Color = .white.opacity(0.2)
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(track, lineWidth: 2.4)
+            Circle().trim(from: 0, to: min(1, max(0, value)))
+                .stroke(color, style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .animation(.easeOut(duration: 0.6), value: value)
+        .accessibilityHidden(true)
     }
 }

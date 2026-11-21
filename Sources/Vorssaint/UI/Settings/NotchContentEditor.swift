@@ -90,12 +90,7 @@ struct NotchIslandPreview: View {
         if wanted { SystemMonitor.shared.panelDidAppear() } else { SystemMonitor.shared.panelDidDisappear() }
     }
 
-    private var glassSurface: Bool {
-#if compiler(>=6.2)
-        if #available(macOS 26, *) { return glass && !reduceTransparency }
-#endif
-        return false
-    }
+    private var glassSurface: Bool { NotchLiquidGlass.shows(glass, reduceTransparency: reduceTransparency) }
 
     /// The island as it opens on this section: the page, and its top row
     /// with what the page puts there, around the camera where the island has
