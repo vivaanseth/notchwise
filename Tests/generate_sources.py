@@ -38,7 +38,10 @@ def declaration(path, prefix, scope=None):
         body = (body.replace("if showingHello { return helloSurfaceSize }", "")
                 .replace(" && !showingHello", "")
                 .replace("if asksForPage { showingHello = false }", "_ = asksForPage")
-                .replace("(compactActivity ?? compactActivities.first)?.module", "compactActivity?.module"))
+                .replace("(compactActivity ?? compactActivities.first)?.module", "compactActivity?.module")
+                # The glass's screen capture is not part of what they review either.
+                .replace("ScreenBackdrop.shared.setIslandOpen(glassShown)", "_ = glassShown")
+                .replace("ScreenBackdrop.shared.setIslandOpen(false)", ""))
     return f'#sourceLocation(file: {json.dumps(path)}, line: {start + 1})\n{body}\n#sourceLocation()\n'
 
 

@@ -1519,6 +1519,7 @@ final class NotchService: ObservableObject {
         closeMirrors()
         windowHost?.close()
         windowHost = nil
+        ScreenBackdrop.shared.setIslandOpen(false)
         // Shown again, an island that follows the pointer starts on its display.
         displayID = nil
         syncPanelKey()
@@ -2907,7 +2908,11 @@ final class NotchService: ObservableObject {
         // Closing, or a notice ending, can leave the island at rest away from
         // a pointer that has not moved since; it follows it then. The copies
         // on other displays follow what it shows closed.
+        // The glass reads the screen behind it only while the island shows
+        // glass; a closed, hidden or departing island never keeps it reading.
+        var glassShown = false
         defer {
+            ScreenBackdrop.shared.setIslandOpen(glassShown)
             schedulePointerFollow()
             syncMirrors()
             flushMascotReaction()
@@ -2969,6 +2974,7 @@ final class NotchService: ObservableObject {
                                 && UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover),
                             usesGlass: !fullscreenCompact && usesGlassSurface,
                             steady: fitsInPlace)
+        glassShown = windowHost != nil && !fullscreenCompact && usesGlassSurface
         // The selector lives in a separate full-screen panel. A floating
         // capsule may sit below the display edge, so publish the island's
         // actual bottom inset as the controls collapse or reopen.

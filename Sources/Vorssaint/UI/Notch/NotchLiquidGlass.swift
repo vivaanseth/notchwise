@@ -419,11 +419,17 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     private var streamRect: CGRect = .zero
     private var streamDisplay: CGDirectDisplayID = 0
     private var starting = false
-    /// Whether the island still wants the capture. A capture that finishes
-    /// starting after the island closed stops at once instead of running on.
-    private var wanted: Bool { users > 0 }
+    /// Whether the island still wants the capture: a glass view shows clear
+    /// glass and the island itself is open. A capture that finishes starting
+    /// after the island closed stops at once instead of running on.
+    private var wanted: Bool { users > 0 && islandOpen }
     /// Glass views that show clear glass now; the capture runs while any does.
     private var users = 0
+    /// Whether the island is open with glass now, as the island says. A glass
+    /// view left behind anywhere else never keeps the capture running.
+    private var islandOpen = false
+    /// The display the last glass view to ask is on.
+    private var requestedScreen: NSScreen?
     private var stopWork: DispatchWorkItem?
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
     /// Views to redraw as each live frame arrives.
@@ -475,22 +481,28 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Starts capturing the top of `screen` while the island shows glass; a
     /// request to stop waits a little, so opening again soon finds it running.
     func setActive(_ active: Bool, screen: NSScreen?) {
-        if !active {
+        if active {
+            users += 1
+            if let screen { requestedScreen = screen }
+        } else {
             users = max(0, users - 1)
-            guard !wanted, stream != nil || starting, stopWork == nil else { return }
-            let work = DispatchWorkItem { [weak self] in
-                guard let self else { return }
-                self.stopWork = nil
-                if !self.wanted { self.stop() }
-            }
-            stopWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
-            return
         }
-        users += 1
+        update()
+    }
+
+    /// The island says whether it is open with glass. Closed, the capture
+    /// stops whatever glass views remain.
+    func setIslandOpen(_ open: Bool) {
+        guard open != islandOpen else { return }
+        islandOpen = open
+        update()
+    }
+
+    private func update() {
+        guard wanted else { scheduleStop(); return }
         stopWork?.cancel()
         stopWork = nil
-        guard let screen, Self.hasPermission else { return }
+        guard let screen = requestedScreen, Self.hasPermission else { return }
         // One configuration for as long as it runs: changing a live stream's
         // stalls the main thread for several frames.
         let display = screen.notchDisplayID
@@ -540,6 +552,17 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
                 await MainActor.run { self.starting = false }
             }
         }
+    }
+
+    private func scheduleStop() {
+        guard stream != nil || starting, stopWork == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.stopWork = nil
+            if !self.wanted { self.stop() }
+        }
+        stopWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
     }
 
     private func stop() {
