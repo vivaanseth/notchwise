@@ -419,6 +419,9 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     private var streamRect: CGRect = .zero
     private var streamDisplay: CGDirectDisplayID = 0
     private var starting = false
+    /// Whether the island still wants the capture. A capture that finishes
+    /// starting after the island closed stops at once instead of running on.
+    private var wanted = false
     private var stopWork: DispatchWorkItem?
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
     /// Views to redraw as each live frame arrives.
@@ -471,12 +474,18 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     /// request to stop waits a little, so opening again soon finds it running.
     func setActive(_ active: Bool, screen: NSScreen?) {
         if !active {
+            wanted = false
             guard stream != nil || starting, stopWork == nil else { return }
-            let work = DispatchWorkItem { [weak self] in self?.stopWork = nil; self?.stop() }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.stopWork = nil
+                if !self.wanted { self.stop() }
+            }
             stopWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
             return
         }
+        wanted = true
         stopWork?.cancel()
         stopWork = nil
         guard let screen, Self.hasPermission else { return }
@@ -487,18 +496,21 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
         if stream != nil { stop() }
         guard !starting else { return }
         starting = true
-        let width = min(screen.frame.width, 1100), height = min(screen.frame.height, 720)
+        // Only the strip the island can cover, with room for the lens to reach.
+        let width = min(screen.frame.width, 860), height = min(screen.frame.height, 560)
         let rect = CGRect(x: ((screen.frame.width - width) / 2).rounded(), y: 0, width: width, height: height)
         streamRect = rect
         streamDisplay = display
         let configuration = SCStreamConfiguration()
         configuration.sourceRect = rect
-        configuration.width = Int(rect.width * screen.backingScaleFactor)
-        configuration.height = Int(rect.height * screen.backingScaleFactor)
+        // At one pixel a point and thirty frames a second: the glass softens and
+        // bends what it shows, so more pixels and frames only cost the Mac.
+        configuration.width = Int(rect.width)
+        configuration.height = Int(rect.height)
         configuration.pixelFormat = kCVPixelFormatType_32BGRA
         configuration.showsCursor = false
-        configuration.queueDepth = 4
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 60)
+        configuration.queueDepth = 3
+        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -514,6 +526,11 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
                 try await stream.startCapture()
                 await MainActor.run {
                     self.starting = false
+                    // The island closed while this was starting: stop now.
+                    guard self.wanted else {
+                        stream.stopCapture { _ in }
+                        return
+                    }
                     self.stream = stream
                     self.lock.lock(); self.liveRect = rect; self.lock.unlock()
                 }
