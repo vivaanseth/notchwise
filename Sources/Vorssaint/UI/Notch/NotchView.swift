@@ -321,7 +321,7 @@ struct NotchView: View {
             .environment(\.notchBand, band)
             .padding(.horizontal, NotchLayout.horizontalInset)
             .padding(.top, geometry.headerTopInset)
-            .padding(.bottom, NotchLayout.bottomInset + geometry.glassLip)
+            .padding(.bottom, NotchLayout.bottomInset)
             .frame(width: service.expandedSize.width, height: service.expandedSize.height, alignment: .top)
             .contentShape(Rectangle())
             .contextMenu { islandMenu }
@@ -939,8 +939,12 @@ struct NotchActivityPicker: View {
 private struct NotchGlassLegibility: ViewModifier {
     let active: Bool
 
-    /// One view either way, so the page keeps its state as the glass comes and goes.
+    /// A soft dark halo around every word, glyph and card, wide enough to
+    /// read over clear glass, and a tight one that crisps each edge. One view
+    /// either way, so the page keeps its state as the glass comes and goes.
     func body(content: Content) -> some View {
-        content.shadow(color: .black.opacity(active ? 0.45 : 0), radius: active ? 2.5 : 0, y: active ? 0.5 : 0)
+        content
+            .shadow(color: .black.opacity(active ? 0.42 : 0), radius: active ? 1.5 : 0, y: active ? 0.5 : 0)
+            .shadow(color: .black.opacity(active ? 0.75 : 0), radius: active ? 7 : 0)
     }
 }

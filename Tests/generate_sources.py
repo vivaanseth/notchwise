@@ -35,16 +35,9 @@ def declaration(path, prefix, scope=None):
     if path.endswith("Services/Notch/NotchService.swift"):
         # The island's one-time welcome is not part of what the contracts
         # review; its lines stay so every line number still matches.
-        body = (body.replace("        NotchLiquidGlass.playerFade = expanded && glassPlayerPage && !showingCommandBar && !showingHello\n", "\n")
-                .replace("if showingHello { return helloSurfaceSize }", "")
+        body = (body.replace("if showingHello { return helloSurfaceSize }", "")
                 .replace(" && !showingHello", "")
                 .replace("if asksForPage { showingHello = false }", "_ = asksForPage"))
-        lip = ("""        if NotchLiquidGlass.shows(UserDefaults.standard.bool(forKey: DefaultsKey.notchLiquidGlassEnabled),
-                                  reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
-           !glassPlayerPage, !showingCommandBar, !showingHello {
-            result.glassLip = NotchLayout.glassLip
-        }""")
-        body = body.replace(lip, "\n" * lip.count("\n"))
     return f'#sourceLocation(file: {json.dumps(path)}, line: {start + 1})\n{body}\n#sourceLocation()\n'
 
 
