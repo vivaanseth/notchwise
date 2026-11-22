@@ -309,6 +309,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         isTerminating = true
         CommandBarService.shared.restoreBorrowedInputSource()
         if AppFeature.notch.isAvailable { NotchService.shared.stop(restoreCapture: false) }
+        // The island's glass stops reading the screen now, not after the
+        // usual short wait, or macOS keeps listing Notchwise as sharing it.
+        ScreenBackdrop.shared.stopBeforeQuit()
         // Quitting properly means the start worked, whenever it happened.
         endStartupWatch()
         if AppFeature.brightness.isAvailable {

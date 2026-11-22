@@ -431,6 +431,9 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     /// The display the last glass view to ask is on.
     private var requestedScreen: NSScreen?
     private var stopWork: DispatchWorkItem?
+    /// Set as the app quits, under `lock`: a capture still starting then
+    /// stops itself rather than outlive the app.
+    private var quitting = false
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
     /// Views to redraw as each live frame arrives.
     private var listeners: [ObjectIdentifier: () -> Void] = [:]
@@ -538,6 +541,8 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
                 let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
                 try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)
                 try await stream.startCapture()
+                self.lock.lock(); let quitting = self.quitting; self.lock.unlock()
+                if quitting { try? await stream.stopCapture(); return }
                 await MainActor.run {
                     self.starting = false
                     // The island closed while this was starting: stop now.
@@ -552,6 +557,23 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
                 await MainActor.run { self.starting = false }
             }
         }
+    }
+
+    /// Ends the capture before the app quits. A process that exits while
+    /// capturing leaves macOS listing it as sharing the screen after it is
+    /// gone, with nothing left to stop, so the delayed stop is not enough.
+    func stopBeforeQuit() {
+        stopWork?.cancel()
+        stopWork = nil
+        users = 0
+        islandOpen = false
+        lock.lock(); quitting = true; lock.unlock()
+        guard let stream else { return }
+        self.stream = nil
+        let stopped = DispatchSemaphore(value: 0)
+        stream.stopCapture { _ in stopped.signal() }
+        // Never holds the quit for long, even if the capture does not answer.
+        _ = stopped.wait(timeout: .now() + 1)
     }
 
     private func scheduleStop() {
