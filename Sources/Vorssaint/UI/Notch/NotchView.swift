@@ -321,7 +321,7 @@ struct NotchView: View {
             .environment(\.notchBand, band)
             .padding(.horizontal, NotchLayout.horizontalInset)
             .padding(.top, geometry.headerTopInset)
-            .padding(.bottom, NotchLayout.bottomInset)
+            .padding(.bottom, NotchLayout.bottomInset + geometry.glassLip)
             .frame(width: service.expandedSize.width, height: service.expandedSize.height, alignment: .top)
             .contentShape(Rectangle())
             .contextMenu { islandMenu }

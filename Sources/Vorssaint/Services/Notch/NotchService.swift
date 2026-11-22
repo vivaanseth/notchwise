@@ -1035,6 +1035,13 @@ final class NotchService: ObservableObject {
             && !showingSections && !showingAppPanel && selectedMetric == nil
         result.pageTop = expandedPageTop
         if result.pageTop == .wrapsCamera { result.pageTrailingControls = playerToggleCount }
+        // On glass a page leaves a clear lip below it; the player is laid out
+        // as the fitted island's own, with its buttons on the clear glass.
+        if NotchLiquidGlass.shows(UserDefaults.standard.bool(forKey: DefaultsKey.notchLiquidGlassEnabled),
+                                  reduceTransparency: NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency),
+           !glassPlayerPage, !showingCommandBar, !showingHello {
+            result.glassLip = NotchLayout.glassLip
+        }
         // Under a preset each page takes the width it needs, up to the
         // preset's; the gallery, details and the empty island keep the chosen
         // width, and lead their row with their own way back instead of the
@@ -2523,6 +2530,12 @@ final class NotchService: ObservableObject {
         return accepted
     }
 
+    /// The Music page on its own: laid out as the fitted island's player, so
+    /// its glass fades as that island's does.
+    var glassPlayerPage: Bool {
+        selected == .music && !showingSections && !showingAppPanel && selectedMetric == nil
+    }
+
     /// The welcome's size: room for the lettering and two buttons.
     var helloSurfaceSize: CGSize {
         CGSize(width: min(440, geometry.screen.width - 40), height: geometry.safeContentTop + 250)
@@ -2950,6 +2963,7 @@ final class NotchService: ObservableObject {
         }
         var presented = expanded ? expandedGeometry : geometry
         presented.surfaceShift = surfaceShift
+        NotchLiquidGlass.playerFade = expanded && glassPlayerPage && !showingCommandBar && !showingHello
         windowHost?.present(size: size, geometry: presented, animated: animated,
                             transitionContent: contentTransition,
                             quickAccess: expanded && captureControls == nil && !showingCommandBar && !access.buttons.isEmpty

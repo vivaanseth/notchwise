@@ -20,9 +20,10 @@ enum NotchStyle {
 
     /// A card on the black: a group of related things.
     static let platter = Color.white.opacity(0.08)
-    /// A card or control on Liquid Glass: smoked, with a hairline edge.
-    static let smoke = Color.black.opacity(0.46)
-    static let smokeEdge = Color.white.opacity(0.08)
+    /// A card or control on Liquid Glass: nearly solid, so its words read as
+    /// on black, with a hairline edge; the glass bends around it.
+    static let smoke = Color.black.opacity(0.72)
+    static let smokeEdge = Color.white.opacity(0.1)
     /// A button or tile at rest, on a platter or on the black.
     static let control = Color.white.opacity(0.12)
     /// The wash under the pointer.

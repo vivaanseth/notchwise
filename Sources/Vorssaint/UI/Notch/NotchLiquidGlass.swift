@@ -18,6 +18,10 @@ enum NotchLiquidGlass {
     static let shaders: ShaderLibrary? = libraryURL.map { ShaderLibrary(url: $0) }
     static let device: MTLDevice? = MTLCreateSystemDefaultDevice()
     static let isAvailable: Bool = libraryURL != nil && device != nil
+    /// The open island shows the player, laid out as the fitted island's,
+    /// and fades as it does; every other page keeps its words on dark glass
+    /// above a clear lip.
+    static var playerFade = false
 
     /// Whether the island draws glass: the person's choice, unless Reduce
     /// Transparency asks for solid surfaces or this Mac cannot draw it.
@@ -63,19 +67,20 @@ struct GlassLens: Equatable {
     static let fadeEndFraction: CGFloat = 0.752
     static let fadeGamma: CGFloat = 1.215
 
-    /// Where the black lets go, in points from the top. Up to the fitted
-    /// island's height the fade is the fitted one: black under the title,
-    /// half clear by the timeline, clear by the buttons. A taller island keeps
-    /// the same band at its foot, so its pages stay on dark glass and only
-    /// the lip, where the lens bends most, turns clear.
-    static func fade(height: CGFloat, strip: CGFloat) -> (start: CGFloat, end: CGFloat) {
-        let reference = GlassLens.island.referenceHeight
+    /// Where the black lets go, in points from the top. The player fades as
+    /// the fitted island does: black under the title, half clear by the
+    /// timeline, clear by the buttons. Every other page stays black down to
+    /// its last row and clears across the empty lip below it, where the lens
+    /// bends most, so its words always sit on dark glass.
+    static func fade(height: CGFloat, strip: CGFloat, player: Bool) -> (start: CGFloat, end: CGFloat) {
         let fitted = (start: max(height * fadeStartFraction, strip * 0.7),
                       end: max(max(height * fadeStartFraction, strip * 0.7) + 30, height * fadeEndFraction))
-        guard height > reference else { return fitted }
-        let end = height - reference * (1 - fadeEndFraction)
-        let start = end - reference * (fadeEndFraction - fadeStartFraction)
-        return (max(start, fitted.start), max(end, start + 30))
+        if player { return fitted }
+        // Any other page: black down to its last row, clearing across the
+        // empty lip below it.
+        let lip = NotchLayout.glassLip + NotchLayout.bottomInset
+        let start = max(fitted.start, height - lip - 8)
+        return (start, max(start + 24, height - 6))
     }
 
     /// The same lens for a shape of another height: a smaller shape gets a
@@ -764,7 +769,7 @@ final class IslandGlassNSView: NSView {
         // beside the camera, stay black so they read as part of the housing.
         let strip = p.stripHeight
         let height = p.size.height
-        let (start, end) = GlassLens.fade(height: height, strip: strip)
+        let (start, end) = GlassLens.fade(height: height, strip: strip, player: NotchLiquidGlass.playerFade)
         var fadeStart = start, fadeEnd = end
         if height < strip + 24 { fadeStart = height + 1; fadeEnd = height + 2 }
         let lens = GlassLens.island.scaled(toHeight: height)

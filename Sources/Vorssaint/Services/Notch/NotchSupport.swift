@@ -287,6 +287,9 @@ enum NotchLayout {
     static var chromeHeight: CGFloat { headerHeight + spacing + bottomInset }
     /// The island stays a wide strip: pages scroll within the preset's budget.
     static let smallContentHeight: CGFloat = 150
+    /// The empty lip below a page on Liquid Glass; with the bottom margin
+    /// it is about as tall as the fitted island's clear foot.
+    static let glassLip: CGFloat = 28
     static let compactContentHeight: CGFloat = 180
     static let spaciousContentHeight: CGFloat = 264
     /// Surfaces that are vertical by nature (the embedded app panel, a metric
@@ -2506,7 +2509,11 @@ struct NotchGeometry: Equatable {
         guard pageTop != .wrapsCamera, headerRowHeight > 0 else { return headerTopInset }
         return headerTopInset + headerRowHeight + NotchLayout.spacing
     }
-    var headerChromeHeight: CGFloat { pageTopInset - headerTopInset + NotchLayout.bottomInset }
+    var headerChromeHeight: CGFloat { pageTopInset - headerTopInset + NotchLayout.bottomInset + glassLip }
+    /// Clear glass below the page on Liquid Glass, holding nothing: the
+    /// page's words stay on the dark glass above it, and the lens bends the
+    /// screen here, at the island's foot.
+    var glassLip: CGFloat = 0
     /// Floating circles sit below the menu bar even when the top row wraps the camera.
     var quickAccessCenterY: CGFloat {
         max(headerTopInset + headerRowHeight / 2,
