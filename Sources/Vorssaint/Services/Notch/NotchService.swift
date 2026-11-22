@@ -4284,13 +4284,8 @@ final class NotchService: ObservableObject {
                 .sink { [weak self] in self?.nameCapsuleSong() }
                 .store(in: &subscriptions)
         }
-        if NotchSupport.routes(.track) {
-            // Received at once, on the main thread, while the strip still
-            // shows the previous song.
-            NotchMusicService.shared.trackChanges
-                .sink { [weak self] in self?.scheduleTrackNotice() }
-                .store(in: &subscriptions)
-        }
+        // A new song never opens a notice: the music strip changes its words
+        // in place, at the size it already has.
         if modules.contains(.tools) {
             // The tools page is a rail sized by its tiles; editing or a
             // hosted utility turns it into a page.
