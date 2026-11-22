@@ -434,6 +434,10 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     /// Set as the app quits, under `lock`: a capture still starting then
     /// stops itself rather than outlive the app.
     private var quitting = false
+    /// Captures asked to stop, held until they have. One released while it
+    /// stops can leave macOS listing Notchwise as sharing the screen, with
+    /// nothing left to stop it.
+    private var stopping: [SCStream] = []
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
     /// Views to redraw as each live frame arrives.
     private var listeners: [ObjectIdentifier: () -> Void] = [:]
@@ -547,7 +551,7 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
                     self.starting = false
                     // The island closed while this was starting: stop now.
                     guard self.wanted else {
-                        stream.stopCapture { _ in }
+                        self.end(stream)
                         return
                     }
                     self.stream = stream
@@ -568,11 +572,18 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
         users = 0
         islandOpen = false
         lock.lock(); quitting = true; lock.unlock()
-        guard let stream else { return }
-        self.stream = nil
-        let stopped = DispatchSemaphore(value: 0)
-        stream.stopCapture { _ in stopped.signal() }
-        // Never holds the quit for long, even if the capture does not answer.
+        // The live capture and any still stopping: each must have stopped
+        // before the process ends.
+        var streams = stopping
+        if let stream { streams.append(stream) }
+        stream = nil
+        guard !streams.isEmpty else { return }
+        let stopped = DispatchGroup()
+        for stream in streams {
+            stopped.enter()
+            stream.stopCapture { _ in stopped.leave() }
+        }
+        // Never holds the quit for long, even if a capture does not answer.
         _ = stopped.wait(timeout: .now() + 1)
     }
 
@@ -590,8 +601,16 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     private func stop() {
         guard let stream else { return }
         self.stream = nil
-        stream.stopCapture { _ in }
+        end(stream)
         lock.lock(); liveTexture = nil; liveHold = nil; lock.unlock()
+    }
+
+    /// Stops a capture and keeps it until macOS says it has stopped.
+    private func end(_ stream: SCStream) {
+        stopping.append(stream)
+        stream.stopCapture { [weak self] _ in
+            DispatchQueue.main.async { self?.stopping.removeAll { $0 === stream } }
+        }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
