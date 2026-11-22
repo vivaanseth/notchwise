@@ -574,10 +574,15 @@ struct IslandGlassParams: Equatable {
     /// The island's body between its shoulders, its lower corners and its ears.
     var shoulder: CGFloat { floating ? 0 : min(NotchLayout.shoulder(height: size.height), size.width / 2) }
     var bodyWidth: CGFloat { max(0, size.width - shoulder * 2) }
+    /// The glass keeps the fitted island's own corners, continuous ones as
+    /// wide as its lens, which the lens was fitted against: on the island's
+    /// tighter round corner it pinched what it bent. A floating capsule keeps
+    /// its round ends.
     var radius: CGFloat {
         floating ? min(NotchLayout.capsuleRadius(height: size.height), size.width / 2)
-            : min(NotchLayout.surfaceRadius(height: size.height), size.height / 2, bodyWidth / 2)
+            : min(GlassLens.island.scaled(toHeight: size.height).squircleRadius, size.height, bodyWidth / 2)
     }
+    var exponent: CGFloat { floating ? 2 : GlassLens.island.exponent }
 }
 
 private struct IslandUniforms {
@@ -695,7 +700,24 @@ final class IslandGlassNSView: NSView {
         let rect = CGRect(origin: .zero, size: params.size)
         guard rect.width > 0, rect.height > 0 else { return CGMutablePath() }
         if params.floating { return CGPath(roundedRect: rect, cornerWidth: params.radius, cornerHeight: params.radius, transform: nil) }
-        return NotchShape(attached: true, radius: NotchLayout.surfaceRadius(height: rect.height)).path(in: rect).cgPath
+        // The body between the shoulders, open at the top, with the glass's
+        // continuous lower corners.
+        let x0 = params.shoulder, width = params.bodyWidth, height = rect.height
+        let r = params.radius, n = Double(params.exponent)
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: x0, y: -1))
+        path.addLine(to: CGPoint(x: x0, y: height - r))
+        for step in 0...24 {
+            let a = Double(step) / 24 * .pi / 2
+            path.addLine(to: CGPoint(x: x0 + r - r * CGFloat(pow(cos(a), 2 / n)), y: height - r + r * CGFloat(pow(sin(a), 2 / n))))
+        }
+        for step in 0...24 {
+            let a = Double(24 - step) / 24 * .pi / 2
+            path.addLine(to: CGPoint(x: x0 + width - r + r * CGFloat(pow(cos(a), 2 / n)), y: height - r + r * CGFloat(pow(sin(a), 2 / n))))
+        }
+        path.addLine(to: CGPoint(x: x0 + width, y: -1))
+        path.closeSubpath()
+        return path
     }
 
     @objc private func tick() {
@@ -753,7 +775,7 @@ final class IslandGlassNSView: NSView {
             d: SIMD4(Float(originX), Float(originY), Float(fadeStart), Float(fadeEnd)),
             e: live?.uv ?? SIMD4(0, 0, 0, 0),
             f: SIMD4(Float(lens.chroma), Float(lens.gain), Float(GlassLens.fadeGamma), Float(lens.rim)),
-            g: SIMD4(Float(lens.rimWidth), Float(lens.rimInset), 2, Float(lens.normalBlend)),
+            g: SIMD4(Float(lens.rimWidth), Float(lens.rimInset), Float(p.exponent), Float(lens.normalBlend)),
             h: SIMD4(Float(lens.softening), overlayOnly ? 1 : 0, Float(height * lens.centerYFraction),
                      p.floating ? 0 : -4000))
 
