@@ -2106,8 +2106,10 @@ enum NotchSupport {
         let stored = (defaults.string(forKey: DefaultsKey.notchControlOrder) ?? "")
             .split(separator: ",").compactMap { NotchControlItem(rawValue: String($0)) }
         var seen = Set<NotchControlItem>()
+        // Each page does one job: playback is the Music page's, so Controls
+        // never holds its card.
         return (stored + NotchControlItem.allCases).filter {
-            seen.insert($0).inserted && !hidden.contains($0.rawValue) && $0.isAvailable(in: defaults)
+            $0 != .music && seen.insert($0).inserted && !hidden.contains($0.rawValue) && $0.isAvailable(in: defaults)
         }
     }
 

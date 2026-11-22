@@ -1909,9 +1909,9 @@ enum NotchTests {
         suite.expect(!NotchSupport.isEnabled(in: defaults), "notch is opt-in")
         // The battery tile shows only on a Mac with a battery.
         let batteryTile: [NotchControlItem] = NotchControlItem.battery.isAvailable(in: defaults) ? [.battery] : []
-        suite.expect(NotchSupport.controls(in: defaults) == [.volume, .brightness, .music, .mixer, .keepAwake, .timer, .calendar]
+        suite.expect(NotchSupport.controls(in: defaults) == [.volume, .brightness, .mixer, .keepAwake, .timer, .calendar]
                                                          + batteryTile + [.toggles, .features],
-               "home defaults prioritize playback and everyday system controls")
+               "Controls defaults to everyday system controls, leaving playback to the Music page")
         defaults.set(false, forKey: DefaultsKey.notchTimerEnabled)
         defaults.set(false, forKey: DefaultsKey.notchCalendarEnabled)
         suite.expect(!NotchSupport.controls(in: defaults).contains(.timer)

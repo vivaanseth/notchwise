@@ -271,7 +271,13 @@ enum NotchMusicVisibilityTests {
             suite.expect(!reader.running, "turning new song notices off stops that reader again")
             for automatic in [false, true] {
                 defaults.set(automatic, forKey: DefaultsKey.notchShowPlayingMusic)
-                for module in [NotchModule.music, .controls] {
+                // Controls holds no playback card, so only the Music page reads the song.
+                service.selected = .controls
+                service.expanded = true
+                service.syncVisibleConsumers()
+                suite.expect(!reader.running, "Controls opens without starting the music reader: playback is the Music page's job")
+                service.collapse()
+                for module in [NotchModule.music] {
                     service.selected = module
                     service.expanded = true
                     service.syncVisibleConsumers()
