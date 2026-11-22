@@ -7,7 +7,6 @@ import CoreText
 import CoreVideo
 import Metal
 import MetalKit
-import ScreenCaptureKit
 import SwiftUI
 
 /// Liquid Glass drawn by the app's own Metal shaders (Shaders/Glass.metal),
@@ -397,10 +396,14 @@ final class WallpaperProvider: ObservableObject {
 
 // MARK: - What lies behind the island
 
-/// The pixels behind the island: a live capture of that part of the screen
-/// (the app's own windows left out) while Screen Recording is allowed. It
-/// runs only while the island shows glass, and stops soon after.
-final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
+/// The pixels behind the island while it shows glass, read from the window
+/// server about twenty times a second: every window under the island but the
+/// app's own, at one pixel a point. It needs Screen Recording, as any reading
+/// of other apps' windows does, but it is no ScreenCaptureKit session, so
+/// macOS never lists Notchwise as sharing the screen, and there is no session
+/// left to outlive the island. It runs only while the island is open, and
+/// stops soon after it closes.
+final class ScreenBackdrop {
     static let shared = ScreenBackdrop()
 
     struct Source {
@@ -409,43 +412,38 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
         let uv: SIMD4<Float>
     }
 
-    private var cache: CVMetalTextureCache?
     private let lock = NSLock()
     private var liveTexture: MTLTexture?
-    private var liveHold: CVMetalTexture?
     private var liveRect: CGRect = .zero
     private var lastLiveFrame = Date.distantPast
-    private var stream: SCStream?
-    private var streamRect: CGRect = .zero
-    private var streamDisplay: CGDirectDisplayID = 0
-    private var starting = false
+    /// The reading loop, while it runs. On the main thread.
+    private var timer: DispatchSourceTimer?
+    private var captureDisplay: CGDirectDisplayID = 0
+    private var captureWindow: CGWindowID = 0
     /// Whether the island still wants the capture: a glass view shows clear
-    /// glass and the island itself is open. A capture that finishes starting
-    /// after the island closed stops at once instead of running on.
+    /// glass and the island itself is open.
     private var wanted: Bool { users > 0 && islandOpen }
     /// Glass views that show clear glass now; the capture runs while any does.
     private var users = 0
     /// Whether the island is open with glass now, as the island says. A glass
     /// view left behind anywhere else never keeps the capture running.
     private var islandOpen = false
-    /// The display the last glass view to ask is on.
+    /// The display and window of the last glass view to ask.
     private var requestedScreen: NSScreen?
+    private var requestedWindow: CGWindowID = 0
     private var stopWork: DispatchWorkItem?
-    /// Set as the app quits, under `lock`: a capture still starting then
-    /// stops itself rather than outlive the app.
-    private var quitting = false
-    /// Captures asked to stop, held until they have. One released while it
-    /// stops can leave macOS listing Notchwise as sharing the screen, with
-    /// nothing left to stop it.
-    private var stopping: [SCStream] = []
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
     /// Views to redraw as each live frame arrives.
     private var listeners: [ObjectIdentifier: () -> Void] = [:]
 
-    override init() {
-        super.init()
-        if let device = NotchLiquidGlass.device { CVMetalTextureCacheCreate(nil, nil, device, nil, &cache) }
-    }
+    // On `queue`: what each reading draws into and uploads from.
+    private var context: CGContext?
+    private var textures: [MTLTexture] = []
+    private var nextTexture = 0
+    private var windows: CFArray?
+    private var windowsRead = Date.distantPast
+
+    private init() {}
 
     func listen(_ owner: AnyObject, _ handler: @escaping () -> Void) { listeners[ObjectIdentifier(owner)] = handler }
     func stopListening(_ owner: AnyObject) { listeners[ObjectIdentifier(owner)] = nil }
@@ -472,12 +470,23 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
         return cachedPermission ?? false
     }
 
+    /// The window server's picture of a list of windows, resolved at run time:
+    /// the SDK marks it as replaced by ScreenCaptureKit, whose sessions are
+    /// what put the sharing icon in the menu bar.
+    private typealias CreateImageFromArray = @convention(c) (CGRect, CFArray, UInt32) -> Unmanaged<CGImage>?
+    private static let createImage: CreateImageFromArray? = {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImageFromArray") else { return nil }
+        return unsafeBitCast(symbol, to: CreateImageFromArray.self)
+    }()
+    /// kCGWindowImageNominalResolution: one pixel a point, as the glass needs.
+    private static let nominalResolution: UInt32 = 1 << 4
+
     /// The live frame, when one is fresh.
     func liveSource() -> Source? {
         lock.lock()
         let texture = liveTexture
         let rect = liveRect
-        let fresh = stream != nil || Date().timeIntervalSince(lastLiveFrame) < 2
+        let fresh = timer != nil || Date().timeIntervalSince(lastLiveFrame) < 2
         lock.unlock()
         guard let texture, fresh, rect.width > 0, rect.height > 0 else { return nil }
         return Source(texture: texture,
@@ -485,12 +494,14 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
                                        Float(-rect.minX / rect.width), Float(-rect.minY / rect.height)))
     }
 
-    /// Starts capturing the top of `screen` while the island shows glass; a
-    /// request to stop waits a little, so opening again soon finds it running.
-    func setActive(_ active: Bool, screen: NSScreen?) {
+    /// Starts reading the top of `screen` under `window` while the island
+    /// shows glass; a request to stop waits a little, so opening again soon
+    /// finds it running.
+    func setActive(_ active: Bool, screen: NSScreen?, window: NSWindow? = nil) {
         if active {
             users += 1
             if let screen { requestedScreen = screen }
+            if let window, window.windowNumber > 0 { requestedWindow = CGWindowID(window.windowNumber) }
         } else {
             users = max(0, users - 1)
         }
@@ -509,86 +520,40 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
         guard wanted else { scheduleStop(); return }
         stopWork?.cancel()
         stopWork = nil
-        guard let screen = requestedScreen, Self.hasPermission else { return }
-        // One configuration for as long as it runs: changing a live stream's
-        // stalls the main thread for several frames.
+        guard let screen = requestedScreen, Self.hasPermission, Self.createImage != nil else { return }
         let display = screen.notchDisplayID
-        if stream != nil, display == streamDisplay { return }
-        if stream != nil { stop() }
-        guard !starting else { return }
-        starting = true
+        let window = requestedWindow
+        if timer != nil, display == captureDisplay, window == captureWindow { return }
+        stop()
         // Only the strip the island can cover, with room for the lens to reach.
         let width = min(screen.frame.width, 860), height = min(screen.frame.height, 560)
-        let rect = CGRect(x: ((screen.frame.width - width) / 2).rounded(), y: 0, width: width, height: height)
-        streamRect = rect
-        streamDisplay = display
-        let configuration = SCStreamConfiguration()
-        configuration.sourceRect = rect
-        // At one pixel a point and thirty frames a second: the glass softens and
-        // bends what it shows, so more pixels and frames only cost the Mac.
-        configuration.width = Int(rect.width)
-        configuration.height = Int(rect.height)
-        configuration.pixelFormat = kCVPixelFormatType_32BGRA
-        configuration.showsCursor = false
-        configuration.queueDepth = 3
-        configuration.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-                guard let target = content.displays.first(where: { $0.displayID == display }) else {
-                    await MainActor.run { self.starting = false }
-                    return
-                }
-                let own = content.applications.filter { $0.processID == getpid() }
-                let filter = SCContentFilter(display: target, excludingApplications: own, exceptingWindows: [])
-                let stream = SCStream(filter: filter, configuration: configuration, delegate: self)
-                try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)
-                try await stream.startCapture()
-                self.lock.lock(); let quitting = self.quitting; self.lock.unlock()
-                if quitting { try? await stream.stopCapture(); return }
-                await MainActor.run {
-                    self.starting = false
-                    // The island closed while this was starting: stop now.
-                    guard self.wanted else {
-                        self.end(stream)
-                        return
-                    }
-                    self.stream = stream
-                    self.lock.lock(); self.liveRect = rect; self.lock.unlock()
-                }
-            } catch {
-                await MainActor.run { self.starting = false }
-            }
-        }
+        let local = CGRect(x: ((screen.frame.width - width) / 2).rounded(), y: 0, width: width, height: height)
+        let bounds = CGDisplayBounds(display)
+        let global = local.offsetBy(dx: bounds.minX, dy: bounds.minY)
+        captureDisplay = display
+        captureWindow = window
+        // A new start lists the windows again at its first reading.
+        queue.async { [weak self] in self?.windows = nil }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        // Twenty readings a second: the glass softens and bends what it
+        // shows, so more only costs the Mac.
+        timer.schedule(deadline: .now(), repeating: .milliseconds(50), leeway: .milliseconds(10))
+        timer.setEventHandler { [weak self] in self?.read(global: global, local: local, below: window) }
+        timer.resume()
+        self.timer = timer
     }
 
-    /// Ends the capture before the app quits. A process that exits while
-    /// capturing leaves macOS listing it as sharing the screen after it is
-    /// gone, with nothing left to stop, so the delayed stop is not enough.
+    /// Nothing to end with the system: the readings simply stop.
     func stopBeforeQuit() {
         stopWork?.cancel()
         stopWork = nil
         users = 0
         islandOpen = false
-        lock.lock(); quitting = true; lock.unlock()
-        // The live capture and any still stopping: each must have stopped
-        // before the process ends.
-        var streams = stopping
-        if let stream { streams.append(stream) }
-        stream = nil
-        guard !streams.isEmpty else { return }
-        let stopped = DispatchGroup()
-        for stream in streams {
-            stopped.enter()
-            stream.stopCapture { _ in stopped.leave() }
-        }
-        // Never holds the quit for long, even if a capture does not answer.
-        _ = stopped.wait(timeout: .now() + 1)
+        stop()
     }
 
     private func scheduleStop() {
-        guard stream != nil || starting, stopWork == nil else { return }
+        guard timer != nil, stopWork == nil else { return }
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.stopWork = nil
@@ -599,39 +564,67 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     private func stop() {
-        guard let stream else { return }
-        self.stream = nil
-        end(stream)
-        lock.lock(); liveTexture = nil; liveHold = nil; lock.unlock()
+        guard let timer else { return }
+        self.timer = nil
+        timer.cancel()
+        lock.lock(); liveTexture = nil; lock.unlock()
     }
 
-    /// Stops a capture and keeps it until macOS says it has stopped.
-    private func end(_ stream: SCStream) {
-        stopping.append(stream)
-        stream.stopCapture { [weak self] _ in
-            DispatchQueue.main.async { self?.stopping.removeAll { $0 === stream } }
+    /// One reading, on `queue`: the windows under the island but the app's
+    /// own, listed again twice a second, drawn into the next texture.
+    private func read(global: CGRect, local: CGRect, below window: CGWindowID) {
+        guard let createImage = Self.createImage, let device = NotchLiquidGlass.device else { return }
+        if windows == nil || Date().timeIntervalSince(windowsRead) > 0.5 {
+            windows = Self.windows(under: window, in: global)
+            windowsRead = Date()
         }
-    }
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, let cache, let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
-        let width = CVPixelBufferGetWidth(pixels), height = CVPixelBufferGetHeight(pixels)
-        var metalTexture: CVMetalTexture?
-        CVMetalTextureCacheCreateTextureFromImage(nil, cache, pixels, nil, .bgra8Unorm, width, height, 0, &metalTexture)
-        guard let metalTexture, let texture = CVMetalTextureGetTexture(metalTexture) else { return }
+        guard let windows, CFArrayGetCount(windows) > 0,
+              let image = createImage(global, windows, Self.nominalResolution)?.takeRetainedValue(),
+              image.width > 0, image.height > 0 else { return }
+        let width = image.width, height = image.height
+        if context?.width != width || context?.height != height {
+            context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height,
+                                                                      mipmapped: false)
+            descriptor.usage = .shaderRead
+            descriptor.storageMode = .managed
+            // Three in turn, so a reading never writes the one being drawn.
+            textures = (0..<3).compactMap { _ in device.makeTexture(descriptor: descriptor) }
+            nextTexture = 0
+        }
+        guard let context, let pixels = context.data, textures.count == 3 else { return }
+        context.setBlendMode(.copy)
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let texture = textures[nextTexture]
+        nextTexture = (nextTexture + 1) % textures.count
+        texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
+                        withBytes: pixels, bytesPerRow: context.bytesPerRow)
         lock.lock()
         liveTexture = texture
-        liveHold = metalTexture
-        liveRect = streamRect
+        liveRect = local
         lastLiveFrame = Date()
         lock.unlock()
         DispatchQueue.main.async { self.listeners.values.forEach { $0() } }
     }
 
-    func stream(_ stream: SCStream, didStopWithError error: Error) {
-        DispatchQueue.main.async {
-            if self.stream === stream { self.stream = nil }
+    /// The windows on screen under `window` that reach into `rect`, front to
+    /// back, as the window server's list of their numbers, the app's own left out.
+    private static func windows(under window: CGWindowID, in rect: CGRect) -> CFArray? {
+        let options: CGWindowListOption = window != 0 ? .optionOnScreenBelowWindow : .optionOnScreenOnly
+        guard let info = CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] else { return nil }
+        let own = getpid()
+        let numbers: [CGWindowID] = info.compactMap { entry in
+            guard (entry[kCGWindowOwnerPID as String] as? pid_t) != own,
+                  let number = entry[kCGWindowNumber as String] as? CGWindowID,
+                  let boundsInfo = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: boundsInfo),
+                  bounds.intersects(rect) else { return nil }
+            return number
         }
+        var pointers = numbers.map { UnsafeRawPointer(bitPattern: UInt($0)) }
+        return CFArrayCreate(nil, &pointers, pointers.count, nil)
     }
 }
 
@@ -737,7 +730,7 @@ final class IslandGlassNSView: NSView {
         let wants = window != nil && params.opacity > 0.01 && params.size.height >= strip + 24
         guard wants != capturing else { return }
         capturing = wants
-        ScreenBackdrop.shared.setActive(wants, screen: window?.screen)
+        ScreenBackdrop.shared.setActive(wants, screen: window?.screen, window: window)
     }
 
     override var isFlipped: Bool { true }
