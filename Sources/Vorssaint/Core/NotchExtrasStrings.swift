@@ -11,6 +11,7 @@ struct NotchExtrasStrings {
         case albumArt, albumArtHint, albumArtOff, albumArtBlurred, albumArtFullScreen
         case lockLyrics, lockLyricsHint, glassClock, clockFont, roundedFont, widgets, widgetsHint
         case preview, previewHint, fullScreenPlayer, playerHint
+        case library, lyricsTitle, searchSongs, playlists, connectSpotify, connectingSpotify, spotifySteps, clientID, copyAddress, openDashboard, disconnect, spotifyFailed
         case weather, weatherHint, weatherPlace, currentLocation, city, cityPlaceholder, locationDenied, fahrenheit
         case focus, on, off
         case equalizer, equalizerHint, equalizerUnavailable, reset
@@ -40,6 +41,18 @@ struct NotchExtrasStrings {
         previewHint = text(.previewHint)
         fullScreenPlayer = text(.fullScreenPlayer)
         playerHint = text(.playerHint)
+        library = text(.library)
+        lyricsTitle = text(.lyricsTitle)
+        searchSongs = text(.searchSongs)
+        playlists = text(.playlists)
+        connectSpotify = text(.connectSpotify)
+        connectingSpotify = text(.connectingSpotify)
+        spotifySteps = text(.spotifySteps)
+        clientID = text(.clientID)
+        copyAddress = text(.copyAddress)
+        openDashboard = text(.openDashboard)
+        disconnect = text(.disconnect)
+        spotifyFailed = text(.spotifyFailed)
         weather = text(.weather)
         weatherHint = text(.weatherHint)
         weatherPlace = text(.weatherPlace)
@@ -89,6 +102,18 @@ struct NotchExtrasStrings {
     let previewHint: String
     let fullScreenPlayer: String
     let playerHint: String
+    let library: String
+    let lyricsTitle: String
+    let searchSongs: String
+    let playlists: String
+    let connectSpotify: String
+    let connectingSpotify: String
+    let spotifySteps: String
+    let clientID: String
+    let copyAddress: String
+    let openDashboard: String
+    let disconnect: String
+    let spotifyFailed: String
     let weather: String
     let weatherHint: String
     let weatherPlace: String
@@ -121,6 +146,7 @@ struct NotchExtrasStrings {
     static let tables: [AppLanguage: [Key: String]] = [
         .enUS: [
             .liquidGlass: "Liquid Glass",
+            .library: "Library", .lyricsTitle: "Lyrics", .searchSongs: "Search", .playlists: "Playlists", .connectSpotify: "Connect Spotify", .connectingSpotify: "Finish in your browser…", .spotifySteps: "Make an app on Spotify’s developer site, add this address to it as a redirect URI, and paste its Client ID here. You only do this once.", .clientID: "Client ID", .copyAddress: "Copy", .openDashboard: "Open Spotify Developer", .disconnect: "Disconnect", .spotifyFailed: "Spotify didn’t connect. Check the Client ID and the redirect address, then try again.",
             .fullScreenPlayer: "Full Screen Player", .playerHint: "Click anywhere or press Esc to exit",
             .smallIsland: "Small",
             .liquidGlassHint: "The open island bends what lies behind it, like glass. Allow Screen Recording to see your windows through it.",
@@ -159,6 +185,7 @@ struct NotchExtrasStrings {
         ],
         .ptBR: [
             .liquidGlass: "Liquid Glass",
+            .library: "Biblioteca", .lyricsTitle: "Letra", .searchSongs: "Buscar", .playlists: "Playlists", .connectSpotify: "Conectar o Spotify", .connectingSpotify: "Termine no navegador…", .spotifySteps: "Crie um app no site para desenvolvedores do Spotify, adicione este endereço como URI de redirecionamento e cole o Client ID aqui. Só é preciso fazer isso uma vez.", .clientID: "Client ID", .copyAddress: "Copiar", .openDashboard: "Abrir Spotify Developer", .disconnect: "Desconectar", .spotifyFailed: "O Spotify não conectou. Verifique o Client ID e o endereço de redirecionamento e tente de novo.",
             .fullScreenPlayer: "Player em Tela Cheia", .playerHint: "Clique em qualquer lugar ou pressione Esc para sair",
             .smallIsland: "Pequena",
             .liquidGlassHint: "A ilha aberta curva o que está atrás dela, como vidro. Permita a Gravação de Tela para ver suas janelas através dela.",
@@ -197,6 +224,7 @@ struct NotchExtrasStrings {
         ],
         .es: [
             .liquidGlass: "Liquid Glass",
+            .library: "Biblioteca", .lyricsTitle: "Letra", .searchSongs: "Buscar", .playlists: "Playlists", .connectSpotify: "Conectar Spotify", .connectingSpotify: "Termina en el navegador…", .spotifySteps: "Crea una app en el sitio para desarrolladores de Spotify, añade esta dirección como URI de redirección y pega aquí su Client ID. Solo hay que hacerlo una vez.", .clientID: "Client ID", .copyAddress: "Copiar", .openDashboard: "Abrir Spotify Developer", .disconnect: "Desconectar", .spotifyFailed: "Spotify no se conectó. Revisa el Client ID y la dirección de redirección e inténtalo de nuevo.",
             .fullScreenPlayer: "Reproductor a pantalla completa", .playerHint: "Haz clic en cualquier parte o pulsa Esc para salir",
             .smallIsland: "Pequeña",
             .liquidGlassHint: "La isla abierta curva lo que hay detrás, como el vidrio. Permite la grabación de pantalla para ver tus ventanas a través de ella.",
@@ -235,6 +263,7 @@ struct NotchExtrasStrings {
         ],
         .tr: [
             .liquidGlass: "Liquid Glass",
+            .library: "Arşiv", .lyricsTitle: "Şarkı Sözleri", .searchSongs: "Ara", .playlists: "Çalma Listeleri", .connectSpotify: "Spotify’ı Bağla", .connectingSpotify: "Tarayıcıda bitirin…", .spotifySteps: "Spotify’ın geliştirici sitesinde bir uygulama oluşturun, bu adresi yönlendirme URI’si olarak ekleyin ve Client ID’sini buraya yapıştırın. Bunu yalnızca bir kez yaparsınız.", .clientID: "Client ID", .copyAddress: "Kopyala", .openDashboard: "Spotify Developer’ı Aç", .disconnect: "Bağlantıyı Kes", .spotifyFailed: "Spotify bağlanamadı. Client ID’yi ve yönlendirme adresini kontrol edip yeniden deneyin.",
             .fullScreenPlayer: "Tam Ekran Oynatıcı", .playerHint: "Çıkmak için herhangi bir yere tıklayın veya Esc’ye basın",
             .smallIsland: "Küçük",
             .liquidGlassHint: "Açık ada, arkasındakini cam gibi büker. Pencerelerinizi içinden görmek için Ekran Kaydı’na izin verin.",
@@ -273,6 +302,7 @@ struct NotchExtrasStrings {
         ],
         .ru: [
             .liquidGlass: "Liquid Glass",
+            .library: "Медиатека", .lyricsTitle: "Текст", .searchSongs: "Поиск", .playlists: "Плейлисты", .connectSpotify: "Подключить Spotify", .connectingSpotify: "Завершите в браузере…", .spotifySteps: "Создайте приложение на сайте Spotify для разработчиков, добавьте этот адрес как Redirect URI и вставьте сюда его Client ID. Это нужно сделать один раз.", .clientID: "Client ID", .copyAddress: "Скопировать", .openDashboard: "Открыть Spotify Developer", .disconnect: "Отключить", .spotifyFailed: "Spotify не подключился. Проверьте Client ID и адрес перенаправления и попробуйте снова.",
             .fullScreenPlayer: "Плеер во весь экран", .playerHint: "Нажмите в любом месте или Esc, чтобы выйти",
             .smallIsland: "Маленький",
             .liquidGlassHint: "Открытый остров преломляет то, что за ним, как стекло. Разрешите запись экрана, чтобы видеть сквозь него свои окна.",
@@ -311,6 +341,7 @@ struct NotchExtrasStrings {
         ],
         .uk: [
             .liquidGlass: "Liquid Glass",
+            .library: "Медіатека", .lyricsTitle: "Текст", .searchSongs: "Пошук", .playlists: "Плейлисти", .connectSpotify: "Підключити Spotify", .connectingSpotify: "Завершіть у браузері…", .spotifySteps: "Створіть програму на сайті Spotify для розробників, додайте цю адресу як Redirect URI і вставте сюди її Client ID. Це потрібно зробити один раз.", .clientID: "Client ID", .copyAddress: "Скопіювати", .openDashboard: "Відкрити Spotify Developer", .disconnect: "Відключити", .spotifyFailed: "Spotify не підключився. Перевірте Client ID і адресу перенаправлення та спробуйте знову.",
             .fullScreenPlayer: "Плеєр на весь екран", .playerHint: "Клацніть будь-де або натисніть Esc, щоб вийти",
             .smallIsland: "Маленький",
             .liquidGlassHint: "Відкритий острів заломлює те, що за ним, як скло. Дозвольте запис екрана, щоб бачити крізь нього свої вікна.",
@@ -349,6 +380,7 @@ struct NotchExtrasStrings {
         ],
         .sk: [
             .liquidGlass: "Liquid Glass",
+            .library: "Knižnica", .lyricsTitle: "Text", .searchSongs: "Hľadať", .playlists: "Playlisty", .connectSpotify: "Pripojiť Spotify", .connectingSpotify: "Dokončite v prehliadači…", .spotifySteps: "Vytvorte aplikáciu na vývojárskej stránke Spotify, pridajte túto adresu ako Redirect URI a vložte sem jej Client ID. Stačí to urobiť raz.", .clientID: "Client ID", .copyAddress: "Kopírovať", .openDashboard: "Otvoriť Spotify Developer", .disconnect: "Odpojiť", .spotifyFailed: "Spotify sa nepripojil. Skontrolujte Client ID a adresu presmerovania a skúste to znova.",
             .fullScreenPlayer: "Prehrávač na celú obrazovku", .playerHint: "Kliknite kdekoľvek alebo stlačte Esc",
             .smallIsland: "Malý",
             .liquidGlassHint: "Otvorený ostrov láme to, čo je za ním, ako sklo. Povoľte nahrávanie obrazovky, aby ste cez neho videli svoje okná.",
@@ -387,6 +419,7 @@ struct NotchExtrasStrings {
         ],
         .de: [
             .liquidGlass: "Liquid Glass",
+            .library: "Mediathek", .lyricsTitle: "Liedtext", .searchSongs: "Suchen", .playlists: "Playlists", .connectSpotify: "Spotify verbinden", .connectingSpotify: "Im Browser abschließen …", .spotifySteps: "Erstelle auf Spotifys Entwicklerseite eine App, füge diese Adresse als Redirect-URI hinzu und füge hier ihre Client-ID ein. Das ist nur einmal nötig.", .clientID: "Client-ID", .copyAddress: "Kopieren", .openDashboard: "Spotify Developer öffnen", .disconnect: "Trennen", .spotifyFailed: "Spotify wurde nicht verbunden. Prüfe die Client-ID und die Weiterleitungsadresse und versuche es erneut.",
             .fullScreenPlayer: "Vollbild-Player", .playerHint: "Irgendwo klicken oder Esc drücken zum Beenden",
             .smallIsland: "Klein",
             .liquidGlassHint: "Die geöffnete Insel bricht, was hinter ihr liegt, wie Glas. Erlaube die Bildschirmaufnahme, um deine Fenster durch sie zu sehen.",
@@ -425,6 +458,7 @@ struct NotchExtrasStrings {
         ],
         .fr: [
             .liquidGlass: "Liquid Glass",
+            .library: "Bibliothèque", .lyricsTitle: "Paroles", .searchSongs: "Rechercher", .playlists: "Playlists", .connectSpotify: "Connecter Spotify", .connectingSpotify: "Terminez dans le navigateur…", .spotifySteps: "Créez une app sur le site développeurs de Spotify, ajoutez-y cette adresse comme URI de redirection et collez ici son Client ID. À faire une seule fois.", .clientID: "Client ID", .copyAddress: "Copier", .openDashboard: "Ouvrir Spotify Developer", .disconnect: "Déconnecter", .spotifyFailed: "Spotify ne s’est pas connecté. Vérifiez le Client ID et l’adresse de redirection, puis réessayez.",
             .fullScreenPlayer: "Lecteur plein écran", .playerHint: "Cliquez n’importe où ou appuyez sur Échap pour quitter",
             .smallIsland: "Petite",
             .liquidGlassHint: "L’île ouverte courbe ce qui se trouve derrière elle, comme du verre. Autorisez l’enregistrement de l’écran pour voir vos fenêtres à travers.",
@@ -463,6 +497,7 @@ struct NotchExtrasStrings {
         ],
         .it: [
             .liquidGlass: "Liquid Glass",
+            .library: "Libreria", .lyricsTitle: "Testo", .searchSongs: "Cerca", .playlists: "Playlist", .connectSpotify: "Collega Spotify", .connectingSpotify: "Completa nel browser…", .spotifySteps: "Crea un’app sul sito per sviluppatori di Spotify, aggiungi questo indirizzo come URI di reindirizzamento e incolla qui il suo Client ID. Va fatto una volta sola.", .clientID: "Client ID", .copyAddress: "Copia", .openDashboard: "Apri Spotify Developer", .disconnect: "Scollega", .spotifyFailed: "Spotify non si è collegato. Controlla il Client ID e l’indirizzo di reindirizzamento, poi riprova.",
             .fullScreenPlayer: "Player a tutto schermo", .playerHint: "Fai clic ovunque o premi Esc per uscire",
             .smallIsland: "Piccola",
             .liquidGlassHint: "L’isola aperta curva ciò che c’è dietro, come il vetro. Consenti la registrazione dello schermo per vedere le tue finestre attraverso di essa.",
@@ -501,6 +536,7 @@ struct NotchExtrasStrings {
         ],
         .ja: [
             .liquidGlass: "Liquid Glass",
+            .library: "ライブラリ", .lyricsTitle: "歌詞", .searchSongs: "検索", .playlists: "プレイリスト", .connectSpotify: "Spotifyに接続", .connectingSpotify: "ブラウザで完了してください…", .spotifySteps: "Spotifyの開発者サイトでアプリを作成し、このアドレスをリダイレクトURIとして追加して、そのClient IDをここに貼り付けてください。一度だけ必要です。", .clientID: "Client ID", .copyAddress: "コピー", .openDashboard: "Spotify Developerを開く", .disconnect: "接続解除", .spotifyFailed: "Spotifyに接続できませんでした。Client IDとリダイレクトアドレスを確認して、もう一度お試しください。",
             .fullScreenPlayer: "フルスクリーンプレーヤー", .playerHint: "どこかをクリックするかEscキーで終了",
             .smallIsland: "小",
             .liquidGlassHint: "開いたアイランドが背後をガラスのように屈折させます。ウインドウを透かして見るには画面収録を許可してください。",
@@ -539,6 +575,7 @@ struct NotchExtrasStrings {
         ],
         .ko: [
             .liquidGlass: "Liquid Glass",
+            .library: "보관함", .lyricsTitle: "가사", .searchSongs: "검색", .playlists: "플레이리스트", .connectSpotify: "Spotify 연결", .connectingSpotify: "브라우저에서 완료하십시오…", .spotifySteps: "Spotify 개발자 사이트에서 앱을 만들고 이 주소를 리디렉션 URI로 추가한 다음 Client ID를 여기에 붙여 넣으십시오. 한 번만 하면 됩니다.", .clientID: "Client ID", .copyAddress: "복사", .openDashboard: "Spotify Developer 열기", .disconnect: "연결 해제", .spotifyFailed: "Spotify가 연결되지 않았습니다. Client ID와 리디렉션 주소를 확인한 후 다시 시도하십시오.",
             .fullScreenPlayer: "전체 화면 플레이어", .playerHint: "아무 곳이나 클릭하거나 Esc를 눌러 종료",
             .smallIsland: "작게",
             .liquidGlassHint: "열린 아일랜드가 뒤에 있는 것을 유리처럼 굴절시킵니다. 윈도우가 비쳐 보이게 하려면 화면 기록을 허용하십시오.",
@@ -577,6 +614,7 @@ struct NotchExtrasStrings {
         ],
         .zhHans: [
             .liquidGlass: "Liquid Glass",
+            .library: "资料库", .lyricsTitle: "歌词", .searchSongs: "搜索", .playlists: "播放列表", .connectSpotify: "连接 Spotify", .connectingSpotify: "请在浏览器中完成…", .spotifySteps: "在 Spotify 开发者网站创建一个 App，将此地址添加为重定向 URI，然后将其 Client ID 粘贴到这里。只需操作一次。", .clientID: "Client ID", .copyAddress: "拷贝", .openDashboard: "打开 Spotify Developer", .disconnect: "断开连接", .spotifyFailed: "Spotify 未能连接。请检查 Client ID 和重定向地址，然后重试。",
             .fullScreenPlayer: "全屏播放器", .playerHint: "点按任意位置或按 Esc 键退出",
             .smallIsland: "小",
             .liquidGlassHint: "展开的灵动岛会像玻璃一样折射其后的内容。允许“录屏”即可透过它看到你的窗口。",
@@ -615,6 +653,7 @@ struct NotchExtrasStrings {
         ],
         .zhTW: [
             .liquidGlass: "Liquid Glass",
+            .library: "資料庫", .lyricsTitle: "歌詞", .searchSongs: "搜尋", .playlists: "播放列表", .connectSpotify: "連接 Spotify", .connectingSpotify: "請在瀏覽器中完成⋯", .spotifySteps: "在 Spotify 開發者網站建立 App，將此位址加入為重新導向 URI，然後將其 Client ID 貼到這裡。只需做一次。", .clientID: "Client ID", .copyAddress: "拷貝", .openDashboard: "打開 Spotify Developer", .disconnect: "中斷連接", .spotifyFailed: "Spotify 未能連接。請檢查 Client ID 和重新導向位址，然後再試一次。",
             .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任意位置或按 Esc 鍵離開",
             .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄製」即可透過它看到你的視窗。",
@@ -653,6 +692,7 @@ struct NotchExtrasStrings {
         ],
         .zhHK: [
             .liquidGlass: "Liquid Glass",
+            .library: "資料庫", .lyricsTitle: "歌詞", .searchSongs: "搜尋", .playlists: "播放列表", .connectSpotify: "連接 Spotify", .connectingSpotify: "請在瀏覽器中完成⋯", .spotifySteps: "在 Spotify 開發者網站建立 App，將此位址加入為重新導向 URI，然後將其 Client ID 貼到這裡。只需做一次。", .clientID: "Client ID", .copyAddress: "拷貝", .openDashboard: "打開 Spotify Developer", .disconnect: "中斷連接", .spotifyFailed: "Spotify 未能連接。請檢查 Client ID 和重新導向位址，然後再試一次。",
             .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任何位置或按 Esc 鍵離開",
             .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄影」即可透過它看到你的視窗。",

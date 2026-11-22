@@ -57,6 +57,9 @@ final class NotchLockSceneState: ObservableObject {
     /// Shown from the Music page while unlocked: the cover and lyrics at
     /// once, whatever the lock screen's own choice of cover.
     @Published private(set) var isPlayer = false
+    /// The player's Spotify library, searching and playlists, in place of
+    /// the lyrics while it is open.
+    @Published var showsLibrary = false
     @Published private(set) var options = NotchLockSceneOptions()
     /// The cover shown: the song's, or while a new song's is still on its way
     /// the last one, so a change of song never drops to black.
@@ -135,20 +138,32 @@ final class NotchLockSceneState: ObservableObject {
         let lyrics = NotchLyricsService.shared
         let style = options.artStyle
         let dwell = Date().timeIntervalSince(phaseSince)
+        // Asked for again on every tick until they come: the island's own
+        // lyrics page, closing as the player opens, can call off a lookup
+        // this scene still wants. Asking again changes nothing once loaded.
+        if options.lyrics, style != .off, let playback = NotchMusicService.shared.playback {
+            lyrics.update(playback: playback, visible: true)
+        }
         let hasLyrics = options.lyrics && lyrics.state == .ready && lyrics.lyrics?.lines.isEmpty == false
         var target = phase
-        if !showsMusic || style == .off {
+        if isPlayer, showsLibrary {
+            // The library takes the lyrics' place beside the cover.
+            target = .lyrics
+        } else if !showsMusic || style == .off {
             target = .wallpaper
         } else {
             switch phase {
             case .wallpaper:
                 if Date().timeIntervalSince(shownAt) > 2 { target = style == .fullScreen ? .fullArt : .art }
             case .art, .fullArt:
-                if hasLyrics && dwell > 2.4 { target = .lyrics }
+                // The full-screen player opens on its lyrics as soon as they are
+                // there; the lock screen lets the cover show first.
+                if hasLyrics && dwell > (isPlayer ? 0 : 2.4) { target = .lyrics }
                 if style == .fullScreen && phase == .art { target = .fullArt }
                 if style == .blurred && phase == .fullArt { target = .art }
             case .lyrics:
                 if !hasLyrics { target = style == .fullScreen ? .fullArt : .art }
+                if isPlayer, !showsMusic { target = .wallpaper }
             }
         }
         guard target != phase else { return }
@@ -367,10 +382,25 @@ struct NotchLockSceneView: View {
                     LockCompactArtPlayer(phase: phase, width: width, height: height, backdrop: backdrop)
                         .transition(.lockElement(from: from, to: phase))
                 }
-                if phase == .lyrics, let lines = lyrics.lyrics?.lines, !lines.isEmpty {
+                if phase == .lyrics, !state.showsLibrary, let lines = lyrics.lyrics?.lines, !lines.isEmpty {
                     LockLyricsColumn(lines: lines, offset: lyrics.offset, width: width, height: height)
                         .transition(.lyricsColumn)
                 }
+            }
+            if state.isPlayer {
+                if state.showsLibrary, phase == .lyrics {
+                    let art = LockLayout.artFrame(phase: .lyrics, width: width, height: height)
+                    let panelWidth = min(460, width * 0.36)
+                    let panelHeight = min(height * 0.62, art.height + 28 + 113)
+                    NotchSpotifyLibraryPanel(backdrop: backdrop, screenSize: size)
+                        .frame(width: panelWidth, height: panelHeight)
+                        .position(x: width * 0.47 + panelWidth / 2, y: art.minY + panelHeight / 2)
+                        .transition(.lyricsColumn)
+                }
+                LockLibraryButton(state: state)
+                    .position(x: libraryButtonX(width: width, height: height),
+                              y: libraryButtonY(width: width, height: height))
+                    .animation(LockMotion.move, value: phase)
             }
 
             if state.isPreview && hintVisible {
@@ -395,6 +425,19 @@ struct NotchLockSceneView: View {
                 withAnimation(.easeOut(duration: 0.6)) { hintVisible = false }
             }
         }
+    }
+
+    /// Under the player, wherever the cover's layout puts it.
+    private func libraryButtonX(width: CGFloat, height: CGFloat) -> CGFloat {
+        let phase = state.phase == .wallpaper || state.phase == .fullArt ? LockPhase.art : state.phase
+        return LockLayout.artFrame(phase: phase, width: width, height: height).midX
+    }
+
+    private func libraryButtonY(width: CGFloat, height: CGFloat) -> CGFloat {
+        if state.phase == .wallpaper { return height * 0.706 + 88 + 30 }
+        if state.phase == .fullArt { return height * 0.8 + 88 + 30 }
+        let art = LockLayout.artFrame(phase: state.phase, width: width, height: height)
+        return art.maxY + 28 + 113 + 30
     }
 
     private var backgroundMask: some View {
@@ -864,7 +907,9 @@ private final class LyricsClock: ObservableObject {
         timer?.invalidate()
         let timer = Timer(timeInterval: 1 / 20, repeats: true) { [weak self] _ in
             guard let self, let playback = NotchMusicService.shared.playback else { return }
-            let position = playback.position(at: Date()) + offset
+            // The same reading of the offset as the island's lyrics: a later
+            // offset holds each line back.
+            let position = playback.position(at: Date()) - offset
             let index = (lines.lastIndex { $0.time <= position }) ?? -1
             if index != self.index { self.index = index }
         }
@@ -938,7 +983,7 @@ private struct LockLyricRow: View {
         // One view for every line, so becoming the sung one swaps nothing;
         // only the sung line's clock runs.
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: distance != 0)) { context in
-            let position = (NotchMusicService.shared.playback?.position(at: context.date) ?? 0) + offset
+            let position = (NotchMusicService.shared.playback?.position(at: context.date) ?? 0) - offset
             Text(distance == 0 ? lit(words, progress: progress(at: position)) : AttributedString(words))
         }
         .font(.system(size: fontSize, weight: .bold))
@@ -972,5 +1017,221 @@ private struct LockLyricRow: View {
             text += rest
         }
         return text
+    }
+}
+
+// MARK: - Spotify library
+
+/// Opens and closes the player's library.
+private struct LockLibraryButton: View {
+    @ObservedObject var state: NotchLockSceneState
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let text = FeatureStrings.notchExtras(l10n.language)
+        Button {
+            withAnimation(LockMotion.move) { state.showsLibrary.toggle() }
+            if state.showsLibrary { NotchSpotifyService.shared.loadPlaylists() }
+        } label: {
+            Label(state.showsLibrary ? text.lyricsTitle : text.library,
+                  systemImage: state.showsLibrary ? "quote.bubble.fill" : "music.note.list")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .background(.black.opacity(0.35), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 16))
+    }
+}
+
+/// Searching Spotify and playing a song, or a playlist and its songs, on a
+/// pane of glass beside the cover. Before Spotify is connected it shows how.
+struct NotchSpotifyLibraryPanel: View {
+    let backdrop: LockBackdrop
+    let screenSize: CGSize
+    @ObservedObject private var spotify = NotchSpotifyService.shared
+    @ObservedObject private var l10n = L10n.shared
+    @State private var tab = 0
+    @State private var query = ""
+    @State private var clientID = NotchSpotifyService.shared.clientID
+    @State private var openPlaylist: NotchSpotifyService.Playlist?
+
+    private var text: NotchExtrasStrings { FeatureStrings.notchExtras(l10n.language) }
+
+    var body: some View {
+        ZStack {
+            LiquidGlassPanel(style: .panel(radius: 28, height: 300), space: lockSpace, screenSize: screenSize) { backdrop }
+            RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.black.opacity(0.42))
+            Group {
+                if spotify.connected { library } else { setup }
+            }
+            .padding(18)
+        }
+        // A click inside never closes the player.
+        .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .onTapGesture { }
+        .foregroundStyle(.white)
+    }
+
+    // MARK: Connected
+
+    private var library: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 6) {
+                tabButton(text.searchSongs, symbol: "magnifyingglass", index: 0)
+                tabButton(text.playlists, symbol: "music.note.list", index: 1)
+                Spacer()
+                Button(text.disconnect) { spotify.disconnect() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            if tab == 0 {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.6))
+                    TextField(text.searchSongs, text: $query)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 14, weight: .medium))
+                        .onChange(of: query) { spotify.search(query) }
+                    if spotify.loading { ProgressView().controlSize(.small) }
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(.white.opacity(0.1), in: Capsule())
+                list(spotify.results) { spotify.play($0) }
+            } else if let playlist = openPlaylist {
+                HStack(spacing: 10) {
+                    Button { openPlaylist = nil } label: {
+                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold)).frame(width: 26, height: 26)
+                    }
+                    .buttonStyle(NotchButtonStyle(cornerRadius: 13))
+                    Text(playlist.name).font(.system(size: 15, weight: .bold)).lineLimit(1)
+                    Spacer()
+                    Button { spotify.play(playlist, shuffled: true) } label: { Image(systemName: "shuffle") }
+                        .buttonStyle(NotchButtonStyle(cornerRadius: 13))
+                        .help(FeatureStrings.notchMusicExtras(l10n.language).shuffle)
+                    Button { spotify.play(playlist) } label: {
+                        Image(systemName: "play.fill").frame(width: 30, height: 30)
+                            .background(.white.opacity(0.18), in: Circle())
+                    }
+                    .buttonStyle(NotchButtonStyle(cornerRadius: 15))
+                }
+                list(spotify.playlistTracks) { spotify.play($0, in: playlist) }
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 4) {
+                        ForEach(spotify.playlists) { playlist in
+                            Button {
+                                openPlaylist = playlist
+                                spotify.loadTracks(of: playlist)
+                            } label: {
+                                row(image: playlist.image, title: playlist.name, subtitle: "\(playlist.count)")
+                            }
+                            .buttonStyle(NotchButtonStyle(cornerRadius: 10))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func tabButton(_ title: String, symbol: String, index: Int) -> some View {
+        Button { tab = index } label: {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background(.white.opacity(tab == index ? 0.2 : 0.06), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func list(_ tracks: [NotchSpotifyService.Track], play: @escaping (NotchSpotifyService.Track) -> Void) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 4) {
+                ForEach(tracks) { track in
+                    Button { play(track) } label: {
+                        row(image: track.image, title: track.name, subtitle: track.artists)
+                    }
+                    .buttonStyle(NotchButtonStyle(cornerRadius: 10))
+                }
+            }
+        }
+    }
+
+    private func row(image: URL?, title: String, subtitle: String) -> some View {
+        HStack(spacing: 10) {
+            AsyncImage(url: image) { picture in
+                picture.resizable().aspectRatio(contentMode: .fill)
+            } placeholder: {
+                Color.white.opacity(0.1).overlay(Image(systemName: "music.note").foregroundStyle(.white.opacity(0.4)))
+            }
+            .frame(width: 36, height: 36)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                Text(subtitle).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.6))
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+
+    // MARK: Setup
+
+    private var setup: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(text.connectSpotify, systemImage: "music.note.house")
+                .font(.system(size: 16, weight: .bold))
+            Text(text.spotifySteps)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white.opacity(0.75))
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Text(NotchSpotifyService.redirectURI)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .textSelection(.enabled)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button(text.copyAddress) {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(NotchSpotifyService.redirectURI, forType: .string)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .semibold))
+            }
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            TextField(text.clientID, text: $clientID)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .padding(.horizontal, 10)
+                .frame(height: 32)
+                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            if let failure = spotify.failure {
+                Text(failure == "clientID" ? text.clientID : text.spotifyFailed)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.orange)
+            }
+            Spacer(minLength: 0)
+            HStack(spacing: 8) {
+                Button(text.openDashboard) { NSWorkspace.shared.open(NotchSpotifyService.dashboardURL) }
+                    .buttonStyle(NotchCapsuleButtonStyle(height: 32))
+                Spacer()
+                Button(spotify.connecting ? text.connectingSpotify : text.connectSpotify) {
+                    spotify.clientID = clientID
+                    spotify.connect()
+                }
+                .buttonStyle(NotchCapsuleButtonStyle(prominent: true, height: 32))
+                .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
     }
 }

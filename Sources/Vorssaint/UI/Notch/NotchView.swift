@@ -939,14 +939,11 @@ struct NotchActivityPicker: View {
 private struct NotchGlassLegibility: ViewModifier {
     let active: Bool
 
-    /// A dark halo around every word, glyph and card, deep near the edge and
-    /// soft further out, wide enough to read over clear glass, and a tight
-    /// one that crisps each edge. One view
-    /// either way, so the page keeps its state as the glass comes and goes.
+    /// Cards and controls carry their own dark backing on glass, so the
+    /// words only need a light, tight shadow to keep their edges over the
+    /// clear glass between them. One view either way, so the page keeps its
+    /// state as the glass comes and goes.
     func body(content: Content) -> some View {
-        content
-            .shadow(color: .black.opacity(active ? 0.6 : 0), radius: active ? 1.5 : 0, y: active ? 0.5 : 0)
-            .shadow(color: .black.opacity(active ? 0.7 : 0), radius: active ? 4 : 0)
-            .shadow(color: .black.opacity(active ? 0.9 : 0), radius: active ? 9 : 0)
+        content.shadow(color: .black.opacity(active ? 0.32 : 0), radius: active ? 1.5 : 0, y: active ? 0.5 : 0)
     }
 }
