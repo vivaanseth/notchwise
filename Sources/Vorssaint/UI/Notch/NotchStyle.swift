@@ -20,6 +20,9 @@ enum NotchStyle {
 
     /// A card on the black: a group of related things.
     static let platter = Color.white.opacity(0.08)
+    /// A card or control on Liquid Glass: smoked, with a hairline edge.
+    static let smoke = Color.black.opacity(0.34)
+    static let smokeEdge = Color.white.opacity(0.08)
     /// A button or tile at rest, on a platter or on the black.
     static let control = Color.white.opacity(0.12)
     /// The wash under the pointer.
@@ -126,11 +129,20 @@ extension View {
 struct NotchPlatter: ViewModifier {
     var cornerRadius: CGFloat
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.notchGlassSurface) private var glassSurface
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
-            .background(NotchStyle.platter, in: shape)
+            .background {
+                // On glass a card is smoked: dark enough for white words over
+                // a bright window, the bent light still showing through it.
+                if glassSurface {
+                    ZStack { shape.fill(NotchStyle.smoke); shape.strokeBorder(NotchStyle.smokeEdge, lineWidth: 0.5) }
+                } else {
+                    shape.fill(NotchStyle.platter)
+                }
+            }
             .overlay {
                 if contrast == .increased {
                     shape.strokeBorder(NotchStyle.contrastOutline, lineWidth: 0.75).allowsHitTesting(false)
@@ -231,5 +243,17 @@ extension EnvironmentValues {
     var notchTileTint: Color? {
         get { self[NotchTileTintKey.self] }
         set { self[NotchTileTintKey.self] = newValue }
+    }
+}
+
+private struct NotchGlassSurfaceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// The island is open on Liquid Glass: its cards and controls are smoked.
+    var notchGlassSurface: Bool {
+        get { self[NotchGlassSurfaceKey.self] }
+        set { self[NotchGlassSurfaceKey.self] = newValue }
     }
 }

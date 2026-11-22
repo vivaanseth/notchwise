@@ -383,16 +383,7 @@ struct NotchRail<Item: Identifiable, Content: View>: View {
     }
 }
 
-private struct NotchGlassSurfaceKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
 extension EnvironmentValues {
-    var notchGlassSurface: Bool {
-        get { self[NotchGlassSurfaceKey.self] }
-        set { self[NotchGlassSurfaceKey.self] = newValue }
-    }
-
     /// A page drawn in Settings to preview the island. It shows what the
     /// island shows but must leave the island's state and the keyboard alone.
     var notchSettingsPreview: Bool {
@@ -713,10 +704,12 @@ struct NotchControlSurface: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         Group {
             if glassSurface {
+                // Smoked like the cards, so a control's glyph reads over a
+                // bright window; the one chosen lifts to white.
                 content
-                    .background(.white.opacity(selected ? 0.11 : 0.045), in: shape)
+                    .background(selected ? Color.white.opacity(0.18) : NotchStyle.smoke, in: shape)
                     .overlay {
-                        shape.strokeBorder(.white.opacity(selected ? 0.16 : 0.065), lineWidth: 0.5)
+                        shape.strokeBorder(selected ? Color.white.opacity(0.2) : NotchStyle.smokeEdge, lineWidth: 0.5)
                             .allowsHitTesting(false)
                     }
             } else {

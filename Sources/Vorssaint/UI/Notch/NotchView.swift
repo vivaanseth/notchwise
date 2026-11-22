@@ -42,6 +42,9 @@ struct NotchView: View {
             // stops scrolling between cards and the island loses focus. A fill
             // too faint to see takes hit tests and keeps the surface in this
             // window, as the opaque black of a black island does.
+            // On glass, words and glyphs carry a faint shadow, as the
+            // lock screen's clock does over a bright photo.
+            .modifier(NotchGlassLegibility(active: usesGlassSurface))
             .background(shape.offset(x: service.surfaceShift).fill(Color.black.opacity(0.01)))
             .contentShape(shape.offset(x: service.surfaceShift))
             // The backdrop is a separate, non-interactive hosting view. Claim
@@ -929,5 +932,15 @@ struct NotchActivityPicker: View {
                 .accessibilityIdentifier("notch.activity.\(activity.rawValue)")
             }
         }
+    }
+}
+
+/// Keeps the island's words readable over a bright window behind its glass.
+private struct NotchGlassLegibility: ViewModifier {
+    let active: Bool
+
+    /// One view either way, so the page keeps its state as the glass comes and goes.
+    func body(content: Content) -> some View {
+        content.shadow(color: .black.opacity(active ? 0.45 : 0), radius: active ? 2.5 : 0, y: active ? 0.5 : 0)
     }
 }

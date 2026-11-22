@@ -63,6 +63,21 @@ struct GlassLens: Equatable {
     static let fadeEndFraction: CGFloat = 0.752
     static let fadeGamma: CGFloat = 1.215
 
+    /// Where the black lets go, in points from the top. Up to the fitted
+    /// island's height the fade is the fitted one: black under the title,
+    /// half clear by the timeline, clear by the buttons. A taller island keeps
+    /// the same band at its foot, so its pages stay on dark glass and only
+    /// the lip, where the lens bends most, turns clear.
+    static func fade(height: CGFloat, strip: CGFloat) -> (start: CGFloat, end: CGFloat) {
+        let reference = GlassLens.island.referenceHeight
+        let fitted = (start: max(height * fadeStartFraction, strip * 0.7),
+                      end: max(max(height * fadeStartFraction, strip * 0.7) + 30, height * fadeEndFraction))
+        guard height > reference else { return fitted }
+        let end = height - reference * (1 - fadeEndFraction)
+        let start = end - reference * (fadeEndFraction - fadeStartFraction)
+        return (max(start, fitted.start), max(end, start + 30))
+    }
+
     /// The same lens for a shape of another height: a smaller shape gets a
     /// proportionally smaller lens.
     func scaled(toHeight h: CGFloat) -> GlassLens {
@@ -431,7 +446,12 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     private static let permissionQueue = DispatchQueue(label: "notch.glass.permission", qos: .utility)
 
     static var hasPermission: Bool {
-        if Date().timeIntervalSince(lastPermissionCheck) > 15 {
+        // Unknown on the first open after launch: asked on the spot, so the
+        // glass bends from its first frame instead of from the next opening.
+        if cachedPermission == nil {
+            cachedPermission = CGPreflightScreenCaptureAccess()
+            lastPermissionCheck = Date()
+        } else if Date().timeIntervalSince(lastPermissionCheck) > 15 {
             lastPermissionCheck = Date()
             permissionQueue.async {
                 let allowed = CGPreflightScreenCaptureAccess()
@@ -722,8 +742,8 @@ final class IslandGlassNSView: NSView {
         // beside the camera, stay black so they read as part of the housing.
         let strip = p.stripHeight
         let height = p.size.height
-        var fadeStart = max(height * GlassLens.fadeStartFraction, strip * 0.7)
-        var fadeEnd = max(fadeStart + 30, height * GlassLens.fadeEndFraction)
+        let (start, end) = GlassLens.fade(height: height, strip: strip)
+        var fadeStart = start, fadeEnd = end
         if height < strip + 24 { fadeStart = height + 1; fadeEnd = height + 2 }
         let lens = GlassLens.island.scaled(toHeight: height)
         var uniforms = IslandUniforms(
