@@ -115,34 +115,58 @@ struct NotchLyricsView: View {
 
     private func synced(_ lyrics: NotchLyrics) -> some View {
         TimelineView(.explicit(lyrics.changeDates(for: playback, offset: service.offset, from: .now))) { context in
-            let active = lyrics.activeIndex(at: playback.position(at: context.date), offset: service.offset)
-            ScrollViewReader { proxy in
-                ScrollView(.vertical, showsIndicators: false) {
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        if active == nil {
-                            Text(text.waiting).font(.caption).foregroundStyle(.secondary).id("start")
-                        }
-                        // Every verse keeps one size, so the lines never
-                        // rewrap as the song moves. The sung one lights up.
-                        ForEach(Array(lyrics.lines.enumerated()), id: \.element.id) { index, line in
-                            Text(line.text.isEmpty ? "♪" : line.text)
-                                .font(.system(size: 17, weight: .bold))
-                                .foregroundStyle(.white.opacity(index == active ? 1 : 0.35))
-                                .animation(reduceMotion ? nil : NotchStyle.Motion.state, value: index == active)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .id(index)
-                        }
-                    }.padding(.vertical, 6)
+            NotchSyncedLyricsColumn(lines: lyrics.lines,
+                                    active: lyrics.activeIndex(at: playback.position(at: context.date), offset: service.offset),
+                                    waiting: text.waiting)
+        }
+    }
+}
+
+/// The verses as one column that glides so the sung line sits a little above
+/// the middle. Every line is laid out once, at one size, and measured, so a
+/// change of line moves the column and nothing else: no row is built late,
+/// rewrapped or swapped, which a scrolling list did as it jumped to a line.
+private struct NotchSyncedLyricsColumn: View {
+    let lines: [NotchLyricLine]
+    let active: Int?
+    let waiting: String
+    @State private var heights: [Int: CGFloat] = [:]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private static let spacing: CGFloat = 12
+
+    var body: some View {
+        GeometryReader { proxy in
+            let current = active ?? 0
+            let estimate: CGFloat = 22
+            let before = (0..<min(current, lines.count)).reduce(CGFloat(0)) { $0 + (heights[$1] ?? estimate) + Self.spacing }
+            let anchor = proxy.size.height * 0.4
+            let offset = active == nil ? 6 : anchor - before - (heights[current] ?? estimate) / 2
+            VStack(alignment: .leading, spacing: Self.spacing) {
+                ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                    Text(line.text.isEmpty ? "♪" : line.text)
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(.white.opacity(index == active ? 1 : index < current ? 0.28 : 0.38))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[index] = $0 }
                 }
-                .notchScrollEdgeFade(length: 24)
-                .onChange(of: active, initial: true) { _, index in
-                    withAnimation(reduceMotion ? nil : NotchStyle.Motion.scroll) {
-                        if let index { proxy.scrollTo(index, anchor: .center) }
-                        else { proxy.scrollTo("start", anchor: .top) }
-                    }
+            }
+            .frame(width: proxy.size.width, alignment: .leading)
+            .offset(y: offset)
+            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.86), value: active)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .clipped()
+            // Shown once the lines are measured, so it never opens on a guess.
+            .opacity(heights.count >= min(lines.count, 1) ? 1 : 0)
+            .overlay(alignment: .topLeading) {
+                if active == nil {
+                    Text(waiting).font(.caption).foregroundStyle(.secondary).transition(.opacity)
                 }
             }
         }
+        // Lines fade out toward both edges as they come and go.
+        .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.14),
+                                     .init(color: .black, location: 0.84), .init(color: .clear, location: 1)],
+                             startPoint: .top, endPoint: .bottom))
     }
 }

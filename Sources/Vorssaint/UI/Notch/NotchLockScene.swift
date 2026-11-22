@@ -58,6 +58,9 @@ final class NotchLockSceneState: ObservableObject {
     /// once, whatever the lock screen's own choice of cover.
     @Published private(set) var isPlayer = false
     @Published private(set) var options = NotchLockSceneOptions()
+    /// The cover shown: the song's, or while a new song's is still on its way
+    /// the last one, so a change of song never drops to black.
+    @Published private(set) var artwork: NSImage?
     /// The cover lightly blurred, sharper through the middle band.
     @Published private(set) var artSoft: NSImage?
     /// The cover heavily blurred and darker, behind the lyrics.
@@ -98,7 +101,15 @@ final class NotchLockSceneState: ObservableObject {
         subscriptions.removeAll()
         NotchMusicService.shared.$artwork
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] image in self?.makeBackgrounds(image) }
+            .sink { [weak self] image in
+                guard let self else { return }
+                if let image {
+                    self.artwork = image
+                    self.makeBackgrounds(image)
+                } else if self.artwork == nil {
+                    self.makeBackgrounds(nil)
+                }
+            }
             .store(in: &subscriptions)
         NotchMusicService.shared.$playback
             .receive(on: DispatchQueue.main)
@@ -323,7 +334,7 @@ struct NotchLockSceneView: View {
         let width = size.width, height = size.height
         let phase = state.phase
         let from = state.previous
-        let backdrop = LockBackdrop(wall: wallpaper.image(for: screen), art: music.artwork, artSoft: state.artSoft,
+        let backdrop = LockBackdrop(wall: wallpaper.image(for: screen), art: state.artwork ?? music.artwork, artSoft: state.artSoft,
                                     artHeavy: state.artHeavy, phase: phase,
                                     animation: LockMotion.background(from, phase), size: size)
         let showsMusic = state.showsMusic && music.playback != nil
@@ -347,7 +358,7 @@ struct NotchLockSceneView: View {
             }
 
             if showsMusic {
-                LockArtCard(phase: phase, from: from, width: width, height: height)
+                LockArtCard(artwork: state.artwork ?? music.artwork, phase: phase, from: from, width: width, height: height)
                 if phase == .wallpaper || phase == .fullArt {
                     LockWallpaperPlayer(phase: phase, width: width, height: height, backdrop: backdrop)
                         .transition(.lockElement(from: from, to: phase))
@@ -496,6 +507,7 @@ private enum LockLayout {
 }
 
 private struct LockArtCard: View {
+    let artwork: NSImage?
     let phase: LockPhase
     let from: LockPhase
     let width: CGFloat
@@ -505,7 +517,7 @@ private struct LockArtCard: View {
     var body: some View {
         let frame = LockLayout.artFrame(phase: phase, width: width, height: height)
         let shown = phase == .art || phase == .lyrics
-        LockBigArtwork(image: music.artwork, radius: frame.width * 0.026)
+        LockBigArtwork(image: artwork, radius: frame.width * 0.026)
             .id(music.playback?.track.title ?? "")
             .transition(.trackSwap)
             .frame(width: frame.width, height: frame.height)
@@ -911,7 +923,9 @@ private struct LockLyricsColumn: View {
     }
 }
 
-/// A line, its words lighting up across the time it is sung when current.
+/// A line, the same text whether sung or not, so it never rewraps; the sung
+/// one lights up letter by letter across the time it is sung, so a line that
+/// wraps lights its first row before its second, as it is read.
 private struct LockLyricRow: View {
     let line: NotchLyricLine
     let next: Double?
@@ -920,16 +934,15 @@ private struct LockLyricRow: View {
     var fontSize: CGFloat
 
     var body: some View {
-        Group {
-            if distance == 0 {
-                TimelineView(.animation) { context in
-                    words(at: (NotchMusicService.shared.playback?.position(at: context.date) ?? 0) + offset)
-                }
-            } else {
-                Text(line.text).foregroundStyle(.white)
-            }
+        let words = line.text.isEmpty ? "♪" : line.text
+        // One view for every line, so becoming the sung one swaps nothing;
+        // only the sung line's clock runs.
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: distance != 0)) { context in
+            let position = (NotchMusicService.shared.playback?.position(at: context.date) ?? 0) + offset
+            Text(distance == 0 ? lit(words, progress: progress(at: position)) : AttributedString(words))
         }
         .font(.system(size: fontSize, weight: .bold))
+        .foregroundStyle(.white)
         .lineSpacing(1)
         .fixedSize(horizontal: false, vertical: true)
         .opacity(distance == 0 ? 1 : (distance < 0 ? 0.3 : 0.42))
@@ -937,16 +950,27 @@ private struct LockLyricRow: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.9), value: distance)
     }
 
-    /// The line's words spread over its time, each brightening as it is reached.
-    private func words(at time: Double) -> Text {
-        let parts = line.text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
-        guard !parts.isEmpty else { return Text(line.text).foregroundColor(.white) }
+    /// How far through its time the line is, from 0 to 1.
+    private func progress(at time: Double) -> Double {
         let length = max(0.6, min(8, (next ?? line.time + 4) - line.time) * 0.9)
-        let step = length / Double(parts.count)
-        return parts.enumerated().reduce(Text("")) { text, item in
-            let start = line.time + Double(item.offset) * step
-            let progress = min(1, max(0, (time - start) / max(0.06, step)))
-            return text + Text(item.element + " ").foregroundColor(Color.white.opacity(0.5 + 0.5 * progress))
+        return min(1, max(0, (time - line.time) / length))
+    }
+
+    /// The words lit up to `progress` in reading order: the letters sung in
+    /// full white, the one being sung brightening, the rest dim.
+    private func lit(_ words: String, progress: Double) -> AttributedString {
+        let letters = Array(words)
+        let reached = progress * Double(letters.count)
+        let full = min(letters.count, Int(reached))
+        var text = AttributedString(String(letters[0..<full]))
+        if full < letters.count {
+            var current = AttributedString(String(letters[full]))
+            current.foregroundColor = .white.opacity(0.5 + 0.5 * (reached - Double(full)))
+            var rest = AttributedString(String(letters[(full + 1)...]))
+            rest.foregroundColor = .white.opacity(0.5)
+            text += current
+            text += rest
         }
+        return text
     }
 }
