@@ -421,7 +421,9 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     private var starting = false
     /// Whether the island still wants the capture. A capture that finishes
     /// starting after the island closed stops at once instead of running on.
-    private var wanted = false
+    private var wanted: Bool { users > 0 }
+    /// Glass views that show clear glass now; the capture runs while any does.
+    private var users = 0
     private var stopWork: DispatchWorkItem?
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
     /// Views to redraw as each live frame arrives.
@@ -474,8 +476,8 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
     /// request to stop waits a little, so opening again soon finds it running.
     func setActive(_ active: Bool, screen: NSScreen?) {
         if !active {
-            wanted = false
-            guard stream != nil || starting, stopWork == nil else { return }
+            users = max(0, users - 1)
+            guard !wanted, stream != nil || starting, stopWork == nil else { return }
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.stopWork = nil
@@ -485,7 +487,7 @@ final class ScreenBackdrop: NSObject, SCStreamOutput, SCStreamDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5, execute: work)
             return
         }
-        wanted = true
+        users += 1
         stopWork?.cancel()
         stopWork = nil
         guard let screen, Self.hasPermission else { return }
@@ -611,8 +613,14 @@ private struct IslandUniforms {
 /// is behind it unbent, and the shader adds only the fade and the rim.
 final class IslandGlassNSView: NSView {
     var params = IslandGlassParams() {
-        didSet { if params != oldValue { renderNow() } }
+        didSet {
+            guard params != oldValue else { return }
+            syncCapture()
+            renderNow()
+        }
     }
+    /// Whether this view holds the screen capture now.
+    private var capturing = false
     private var pipeline: MTLRenderPipelineState?
     private var commandQueue: MTLCommandQueue?
     private var link: CADisplayLink?
@@ -652,7 +660,20 @@ final class IslandGlassNSView: NSView {
     deinit {
         link?.invalidate()
         ScreenBackdrop.shared.stopListening(self)
-        ScreenBackdrop.shared.setActive(false, screen: nil)
+        if capturing { ScreenBackdrop.shared.setActive(false, screen: nil) }
+    }
+
+    /// The screen behind is captured only while this glass shows clear glass:
+    /// on screen, opened past the black strip and not faded out. A glass left
+    /// behind in the closed island, all black, never keeps it running.
+    private func syncCapture() {
+        // The strip's height can read as nothing while the island rests, so
+        // a closed island is never taken for an open one.
+        let strip = max(params.stripHeight, 32)
+        let wants = window != nil && params.opacity > 0.01 && params.size.height >= strip + 24
+        guard wants != capturing else { return }
+        capturing = wants
+        ScreenBackdrop.shared.setActive(wants, screen: window?.screen)
     }
 
     override var isFlipped: Bool { true }
@@ -677,8 +698,7 @@ final class IslandGlassNSView: NSView {
         super.viewDidMoveToWindow()
         link?.invalidate()
         link = nil
-        // The screen behind the island is captured while its glass is shown.
-        ScreenBackdrop.shared.setActive(window != nil, screen: window?.screen)
+        syncCapture()
         guard window != nil else { return }
         let displayLink = displayLink(target: self, selector: #selector(tick))
         displayLink.add(to: .main, forMode: .common)

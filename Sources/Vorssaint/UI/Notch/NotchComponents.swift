@@ -601,7 +601,7 @@ extension NotchSurfaceBackground {
             let floating = presentation.floatingGap > 0
             NotchIslandGlass(params: IslandGlassParams(
                 size: box.size, topOffset: box.minY, floating: floating,
-                stripHeight: max(presentation.stripHeight, 1), opacity: CGFloat(1 - presentation.restingBlack)))
+                stripHeight: max(presentation.stripHeight, 32), opacity: CGFloat(1 - presentation.restingBlack)))
                 .frame(width: box.width, height: box.height)
                 .padding(EdgeInsets(top: box.minY, leading: box.minX, bottom: 0, trailing: 0))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
