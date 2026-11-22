@@ -1031,7 +1031,6 @@ private struct LockLibraryButton: View {
         let text = FeatureStrings.notchExtras(l10n.language)
         Button {
             withAnimation(LockMotion.move) { state.showsLibrary.toggle() }
-            if state.showsLibrary { NotchSpotifyService.shared.loadPlaylists() }
         } label: {
             Label(state.showsLibrary ? text.lyricsTitle : text.library,
                   systemImage: state.showsLibrary ? "quote.bubble.fill" : "music.note.list")
@@ -1047,8 +1046,8 @@ private struct LockLibraryButton: View {
     }
 }
 
-/// Searching Spotify and playing a song, or a playlist and its songs, on a
-/// pane of glass beside the cover. Before Spotify is connected it shows how.
+/// Finding a song and playing it in Spotify, or one of the person's
+/// playlists, on a pane of glass beside the cover.
 struct NotchSpotifyLibraryPanel: View {
     let backdrop: LockBackdrop
     let screenSize: CGSize
@@ -1056,8 +1055,7 @@ struct NotchSpotifyLibraryPanel: View {
     @ObservedObject private var l10n = L10n.shared
     @State private var tab = 0
     @State private var query = ""
-    @State private var clientID = NotchSpotifyService.shared.clientID
-    @State private var openPlaylist: NotchSpotifyService.Playlist?
+    @State private var link = ""
 
     private var text: NotchExtrasStrings { FeatureStrings.notchExtras(l10n.language) }
 
@@ -1065,8 +1063,13 @@ struct NotchSpotifyLibraryPanel: View {
         ZStack {
             LiquidGlassPanel(style: .panel(radius: 28, height: 300), space: lockSpace, screenSize: screenSize) { backdrop }
             RoundedRectangle(cornerRadius: 28, style: .continuous).fill(.black.opacity(0.42))
-            Group {
-                if spotify.connected { library } else { setup }
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 6) {
+                    tabButton(text.searchSongs, symbol: "magnifyingglass", index: 0)
+                    tabButton(text.playlists, symbol: "music.note.list", index: 1)
+                    Spacer()
+                }
+                if tab == 0 { search } else { playlists }
             }
             .padding(18)
         }
@@ -1076,66 +1079,70 @@ struct NotchSpotifyLibraryPanel: View {
         .foregroundStyle(.white)
     }
 
-    // MARK: Connected
-
-    private var library: some View {
+    private var search: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 6) {
-                tabButton(text.searchSongs, symbol: "magnifyingglass", index: 0)
-                tabButton(text.playlists, symbol: "music.note.list", index: 1)
-                Spacer()
-                Button(text.disconnect) { spotify.disconnect() }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.5))
+            field(symbol: "magnifyingglass", prompt: text.searchSongs, text: $query, busy: spotify.loading)
+                .onChange(of: query) { spotify.search(query) }
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 4) {
+                    ForEach(spotify.results) { track in
+                        Button { spotify.play(track) } label: {
+                            row(image: track.image, title: track.name, subtitle: track.artists)
+                        }
+                        .buttonStyle(NotchButtonStyle(cornerRadius: 10))
+                    }
+                }
             }
-            if tab == 0 {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.6))
-                    TextField(text.searchSongs, text: $query)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 14, weight: .medium))
-                        .onChange(of: query) { spotify.search(query) }
-                    if spotify.loading { ProgressView().controlSize(.small) }
+        }
+    }
+
+    private var playlists: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            field(symbol: "link", prompt: text.addPlaylist, text: $link, busy: spotify.adding)
+                .onSubmit {
+                    spotify.addPlaylist(link)
+                    if !spotify.failure { link = "" }
                 }
-                .padding(.horizontal, 12)
-                .frame(height: 34)
-                .background(.white.opacity(0.1), in: Capsule())
-                list(spotify.results) { spotify.play($0) }
-            } else if let playlist = openPlaylist {
-                HStack(spacing: 10) {
-                    Button { openPlaylist = nil } label: {
-                        Image(systemName: "chevron.left").font(.system(size: 13, weight: .bold)).frame(width: 26, height: 26)
-                    }
-                    .buttonStyle(NotchButtonStyle(cornerRadius: 13))
-                    Text(playlist.name).font(.system(size: 15, weight: .bold)).lineLimit(1)
-                    Spacer()
-                    Button { spotify.play(playlist, shuffled: true) } label: { Image(systemName: "shuffle") }
-                        .buttonStyle(NotchButtonStyle(cornerRadius: 13))
-                        .help(FeatureStrings.notchMusicExtras(l10n.language).shuffle)
-                    Button { spotify.play(playlist) } label: {
-                        Image(systemName: "play.fill").frame(width: 30, height: 30)
-                            .background(.white.opacity(0.18), in: Circle())
-                    }
-                    .buttonStyle(NotchButtonStyle(cornerRadius: 15))
-                }
-                list(spotify.playlistTracks) { spotify.play($0, in: playlist) }
-            } else {
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 4) {
-                        ForEach(spotify.playlists) { playlist in
-                            Button {
-                                openPlaylist = playlist
-                                spotify.loadTracks(of: playlist)
-                            } label: {
-                                row(image: playlist.image, title: playlist.name, subtitle: "\(playlist.count)")
+            if spotify.playlists.isEmpty || spotify.failure {
+                Text(text.playlistHint)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(spotify.failure ? .orange : .white.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 4) {
+                    ForEach(spotify.playlists) { playlist in
+                        HStack(spacing: 6) {
+                            Button { spotify.play(playlist) } label: {
+                                row(image: playlist.image, title: playlist.name, subtitle: "Spotify")
                             }
                             .buttonStyle(NotchButtonStyle(cornerRadius: 10))
+                            Button { spotify.play(playlist, shuffled: true) } label: {
+                                Image(systemName: "shuffle").frame(width: 28, height: 28)
+                            }
+                            .buttonStyle(NotchButtonStyle(cornerRadius: 14))
+                            .help(FeatureStrings.notchMusicExtras(l10n.language).shuffle)
+                        }
+                        .contextMenu {
+                            Button(text.disconnect, role: .destructive) { spotify.remove(playlist) }
                         }
                     }
                 }
             }
         }
+    }
+
+    private func field(symbol: String, prompt: String, text: Binding<String>, busy: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(.white.opacity(0.6))
+            TextField(prompt, text: text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14, weight: .medium))
+            if busy { ProgressView().controlSize(.small) }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(.white.opacity(0.1), in: Capsule())
     }
 
     private func tabButton(_ title: String, symbol: String, index: Int) -> some View {
@@ -1147,19 +1154,6 @@ struct NotchSpotifyLibraryPanel: View {
                 .background(.white.opacity(tab == index ? 0.2 : 0.06), in: Capsule())
         }
         .buttonStyle(.plain)
-    }
-
-    private func list(_ tracks: [NotchSpotifyService.Track], play: @escaping (NotchSpotifyService.Track) -> Void) -> some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 4) {
-                ForEach(tracks) { track in
-                    Button { play(track) } label: {
-                        row(image: track.image, title: track.name, subtitle: track.artists)
-                    }
-                    .buttonStyle(NotchButtonStyle(cornerRadius: 10))
-                }
-            }
-        }
     }
 
     private func row(image: URL?, title: String, subtitle: String) -> some View {
@@ -1181,57 +1175,5 @@ struct NotchSpotifyLibraryPanel: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
         .contentShape(Rectangle())
-    }
-
-    // MARK: Setup
-
-    private var setup: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label(text.connectSpotify, systemImage: "music.note.house")
-                .font(.system(size: 16, weight: .bold))
-            Text(text.spotifySteps)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.75))
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                Text(NotchSpotifyService.redirectURI)
-                    .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .textSelection(.enabled)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                Button(text.copyAddress) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(NotchSpotifyService.redirectURI, forType: .string)
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .semibold))
-            }
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            TextField(text.clientID, text: $clientID)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
-                .padding(.horizontal, 10)
-                .frame(height: 32)
-                .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            if let failure = spotify.failure {
-                Text(failure == "clientID" ? text.clientID : text.spotifyFailed)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.orange)
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                Button(text.openDashboard) { NSWorkspace.shared.open(NotchSpotifyService.dashboardURL) }
-                    .buttonStyle(NotchCapsuleButtonStyle(height: 32))
-                Spacer()
-                Button(spotify.connecting ? text.connectingSpotify : text.connectSpotify) {
-                    spotify.clientID = clientID
-                    spotify.connect()
-                }
-                .buttonStyle(NotchCapsuleButtonStyle(prominent: true, height: 32))
-                .disabled(clientID.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
     }
 }
