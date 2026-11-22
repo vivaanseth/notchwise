@@ -32,7 +32,9 @@ enum NotchHoverIntentTests {
 
         suite.expect(NotchQuickAction(id: NotchQuickAction.home.id) == .home
                         && NotchQuickAction(id: NotchQuickAction.suggested.id) == .suggested
-                        && NotchQuickAction.optionalActions.prefix(3) == [.home, .explore, .suggested],
-                     "Home and the suggestion are buttons the island can be given and keep")
+                        && NotchQuickAction.optionalActions.prefix(2) == [.explore, .suggested]
+                        && !NotchQuickAction.optionalActions.contains(.home)
+                        && !NotchQuickAction.home.isAvailable(),
+                     "the suggestion is a button the island can be given; a saved Home is read but never shown, as there is no home page")
     }
 }

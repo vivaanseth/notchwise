@@ -658,10 +658,10 @@ struct NotchHubPageBar: View {
     }
 
     private func icon(_ module: NotchModule, suggested: Bool) -> some View {
-        let title = module == .voice ? FeatureStrings.notchHub(l10n.language).home : module.title(l10n.language)
+        let title = module.title(l10n.language)
         let current = service.selected == module && !service.showingSections
         return Button { service.select(module) } label: {
-            Image(systemName: module == .voice ? "house" : module.symbol)
+            Image(systemName: module.symbol)
                 .font(NotchStyle.Typeface.rowGlyph)
                 .foregroundStyle(current ? module.tint : NotchStyle.secondary)
                 .frame(width: 28, height: 26)

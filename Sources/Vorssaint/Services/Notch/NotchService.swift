@@ -609,10 +609,8 @@ final class NotchService: ObservableObject {
     /// the island goes to before its home page.
     private var fittingPage: NotchModule? { NotchIntentService.shared.fittingPage(modules: hubModules) }
 
-    /// The island's home: the assistant's page, which holds the dashboard,
-    /// or the home page chosen in Settings without the assistant.
+    /// The page chosen in Settings to open on, or the first.
     var homeModule: NotchModule? {
-        if modules.contains(.voice) { return .voice }
         let saved = NotchModule(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.notchHomeModule) ?? "")
         return saved.flatMap { modules.contains($0) ? $0 : nil } ?? modules.first
     }
