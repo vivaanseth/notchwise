@@ -451,7 +451,7 @@ struct NotchActionTile: View {
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: active)
                     .frame(width: 40, height: 40)
-                    .background(active ? accent.fill : NotchStyle.control, in: Circle())
+                    .background(active ? AnyShapeStyle(accent.fill) : AnyShapeStyle(NotchStyle.control), in: Circle())
                     .animation(reduceMotion ? nil : NotchStyle.Motion.state, value: symbol)
                 label
                     .frame(maxWidth: .infinity)

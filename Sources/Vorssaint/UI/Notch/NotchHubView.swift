@@ -502,7 +502,7 @@ private struct NotchHubActions: View {
                 .symbolEffect(.bounce, value: on)
                 .frame(maxWidth: .infinity)
                 .frame(height: 41)
-                .background(on ? accent.fill : NotchStyle.control, in: shape)
+                .background(on ? AnyShapeStyle(accent.fill) : AnyShapeStyle(NotchStyle.control), in: shape)
                 .animation(reduceMotion ? nil : NotchStyle.Motion.state, value: on)
                 .contentShape(shape)
         }
@@ -774,7 +774,7 @@ struct NotchHubPeek: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(suggested ? module.tint : NotchStyle.secondary)
                 .frame(width: NotchHubLayout.peekIcon, height: NotchHubLayout.peekIcon)
-                .background(suggested ? module.tint.opacity(0.2) : NotchStyle.platter, in: shape)
+                .background(suggested ? AnyShapeStyle(module.tint.opacity(0.2)) : AnyShapeStyle(NotchStyle.platter), in: shape)
                 .contentShape(shape)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: NotchStyle.Radius.button))

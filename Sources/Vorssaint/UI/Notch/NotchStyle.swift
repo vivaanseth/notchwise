@@ -18,14 +18,15 @@ enum NotchStyle {
     static let secondary = Color.white.opacity(0.6)
     static let tertiary = Color.white.opacity(0.36)
 
-    /// A card on the black: a group of related things.
-    static let platter = Color.white.opacity(0.08)
+    /// A card on the black: a group of related things. On Liquid Glass it
+    /// turns to a dark veil, so its words read over the bent light.
+    static let platter = NotchGlassAwareFill(plain: .white.opacity(0.08), glass: smoke)
     /// A card or control on Liquid Glass: a dark veil with a hairline edge,
     /// enough for its words to read while the bent light shows through.
     static let smoke = Color.black.opacity(0.55)
     static let smokeEdge = Color.white.opacity(0.1)
-    /// A button or tile at rest, on a platter or on the black.
-    static let control = Color.white.opacity(0.12)
+    /// A button or tile at rest, on a platter or on the black; dark on glass.
+    static let control = NotchGlassAwareFill(plain: .white.opacity(0.12), glass: .black.opacity(0.5))
     /// The wash under the pointer.
     static let hover = Color.white.opacity(0.08)
     /// The current page, or the choice in force.
@@ -136,13 +137,9 @@ struct NotchPlatter: ViewModifier {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background {
-                // On glass a card is smoked: dark enough for white words over
-                // a bright window, the bent light still showing through it.
-                if glassSurface {
-                    ZStack { shape.fill(NotchStyle.smoke); shape.strokeBorder(NotchStyle.smokeEdge, lineWidth: 0.5) }
-                } else {
-                    shape.fill(NotchStyle.platter)
-                }
+                // On glass a card is smoked, with a hairline edge.
+                shape.fill(NotchStyle.platter)
+                if glassSurface { shape.strokeBorder(NotchStyle.smokeEdge, lineWidth: 0.5) }
             }
             .overlay {
                 if contrast == .increased {
@@ -256,5 +253,16 @@ extension EnvironmentValues {
     var notchGlassSurface: Bool {
         get { self[NotchGlassSurfaceKey.self] }
         set { self[NotchGlassSurfaceKey.self] = newValue }
+    }
+}
+
+/// A fill the island draws on its black, which turns dark on Liquid Glass so
+/// what sits on it stays readable over the light the glass bends.
+struct NotchGlassAwareFill: ShapeStyle {
+    let plain: Color
+    let glass: Color
+
+    func resolve(in environment: EnvironmentValues) -> Color {
+        environment.notchGlassSurface ? glass : plain
     }
 }

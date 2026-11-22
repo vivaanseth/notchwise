@@ -715,13 +715,13 @@ struct NotchControlSurface: ViewModifier {
             } else {
 #if compiler(>=6.2)
                 if #available(macOS 26, *), glass, !reduceTransparency {
-                    content.background(selected ? NotchStyle.selected : NotchStyle.platter, in: shape)
+                    content.background(selected ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
                         .glassEffect(.regular.interactive(interactive), in: shape)
                 } else {
-                    content.background(selected ? NotchStyle.selected : NotchStyle.platter, in: shape)
+                    content.background(selected ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
                 }
 #else
-                content.background(selected ? NotchStyle.selected : NotchStyle.platter, in: shape)
+                content.background(selected ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
 #endif
             }
         }

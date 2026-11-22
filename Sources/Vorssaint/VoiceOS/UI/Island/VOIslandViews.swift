@@ -422,7 +422,7 @@ struct VOCardButtonStyle: ButtonStyle {
             .foregroundStyle(NotchStyle.primary)
             .frame(maxWidth: .infinity)
             .frame(height: 34)
-            .background(primary ? NotchStyle.Tint.blue : NotchStyle.control, in: Capsule())
+            .background(primary ? AnyShapeStyle(NotchStyle.Tint.blue) : AnyShapeStyle(NotchStyle.control), in: Capsule())
             .opacity(configuration.isPressed ? 0.8 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
             .animation(reduceMotion ? nil : NotchStyle.Motion.press, value: configuration.isPressed)

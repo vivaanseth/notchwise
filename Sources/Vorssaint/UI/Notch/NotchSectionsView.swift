@@ -119,7 +119,7 @@ struct NotchSectionsView: View {
             .padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
             .frame(height: NotchLayout.sectionTileHeight)
-            .background(highlighted ? NotchStyle.selected : NotchStyle.platter, in: shape)
+            .background(highlighted ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
             .overlay {
                 // Keyboard focus is a white ring, as the system draws it.
                 shape.strokeBorder(highlighted ? NotchStyle.secondary
@@ -201,7 +201,7 @@ struct NotchSectionSearch: View {
         }
         .padding(.trailing, expanded ? 8 : 0)
         .frame(height: 28)
-        .background(expanded ? NotchStyle.control : .clear, in: Capsule())
+        .background(expanded ? AnyShapeStyle(NotchStyle.control) : AnyShapeStyle(Color.clear), in: Capsule())
         .contentShape(Capsule())
         .clipped()
         .onHover { hovering in
