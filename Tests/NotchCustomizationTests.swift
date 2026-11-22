@@ -43,10 +43,10 @@ enum NotchCustomizationTests {
                         .split(separator: ",").contains("microphone"),
                      "removing a control keeps the controls hidden from the start")
 
-        // The assistant removed: its page goes with it, as there is no home dashboard.
+        // The assistant removed: the home stays, without the assistant on it.
         NotchCustomization.remove(.page(.voice), in: defaults)
-        suite.expect(!NotchSupport.modules(in: defaults).contains(.voice) && !NotchSupport.showsAssistant(in: defaults),
-                     "removing the assistant removes its page, leaving no home dashboard")
+        suite.expect(NotchSupport.modules(in: defaults).contains(.voice) && !NotchSupport.showsAssistant(in: defaults),
+                     "removing the assistant keeps the home and its dashboard")
         NotchCustomization.restore(.page(.voice), in: defaults)
 
         // A removed page takes every way into it along: Battery's tile and shortcut go with its page.

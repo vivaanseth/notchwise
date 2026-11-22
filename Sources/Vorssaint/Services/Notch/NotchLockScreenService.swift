@@ -248,7 +248,13 @@ final class NotchLockScreenService {
 
     /// The scene over the desktop as it would show when locked, until a
     /// click or Escape. Unlocked, it needs no Space of its own.
-    func preview() {
+    func preview() { preview(player: false) }
+
+    /// The lock screen's full-screen player, with the cover and the lyrics,
+    /// over the desktop while the Mac is unlocked.
+    func showFullScreenPlayer() { preview(player: true) }
+
+    private func preview(player: Bool) {
         guard previewPanel == nil, space == nil, let screen = Self.mainScreen else { return }
         let state = NotchLockSceneState(model: model)
         let panel = NotchLockScenePreviewPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
@@ -269,7 +275,7 @@ final class NotchLockScreenService {
         panel.setFrame(screen.frame, display: false)
         panel.previewState = state
         NotchMusicService.shared.start()
-        state.begin(preview: true)
+        state.begin(preview: true, player: player)
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)

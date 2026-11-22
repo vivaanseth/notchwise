@@ -70,9 +70,9 @@ enum NotchModule: String, CaseIterable, Identifiable {
 
     func isAvailable(in defaults: UserDefaults = .standard) -> Bool {
         switch self {
-        // Each page does one job: the assistant's page is there only while
-        // the assistant is, and holds nothing else.
-        case .voice: return AppFeature.voiceAssistant.isAvailable(in: defaults)
+        // The home, which holds the dashboard, is always there; the
+        // assistant on it can be off or removed (`showsAssistant`).
+        case .voice: return true
         case .battery: return AppFeature.monitorPower.isAvailable(in: defaults) && NotchControlItem.hasBattery()
         case .controls, .music: return true
         case .timer: return AppFeature.notchTimer.isAvailable(in: defaults)
@@ -1467,9 +1467,7 @@ enum NotchQuickAction: Hashable, Identifiable {
     }
 
     static var optionalActions: [Self] {
-        // Home is still read from a saved layout but no longer offered: the
-        // island has no home page, only pages that each do one job.
-        [.explore, .suggested, .settings, .pin] + NotchModule.allCases.map(Self.module)
+        [.home, .explore, .suggested, .settings, .pin] + NotchModule.allCases.map(Self.module)
             + NotchControlItem.allCases.filter { !$0.isLevel }.map(Self.control)
     }
 
@@ -1477,8 +1475,7 @@ enum NotchQuickAction: Hashable, Identifiable {
         switch self {
         case .module(let module): return NotchSupport.modules(in: defaults).contains(module)
         case .control(let item): return item.isAvailable(in: defaults)
-        case .home: return false
-        case .suggested: return !NotchSupport.modules(in: defaults).isEmpty
+        case .home, .suggested: return !NotchSupport.modules(in: defaults).isEmpty
         default: return true
         }
     }
@@ -1970,7 +1967,7 @@ enum NotchSupport {
             .split(separator: ",").compactMap { NotchModule(rawValue: String($0)) }
         var seen = Set<NotchModule>()
         return (stored + NotchModule.allCases).filter {
-            seen.insert($0).inserted && !hidden.contains($0.rawValue) && $0.isAvailable(in: defaults)
+            seen.insert($0).inserted && ($0 == .voice || !hidden.contains($0.rawValue)) && $0.isAvailable(in: defaults)
                 && ($0 != .timer || defaults.bool(forKey: DefaultsKey.notchTimerEnabled))
                 && ($0 != .camera || defaults.bool(forKey: DefaultsKey.notchCameraEnabled))
                 && ($0 != .calendar || defaults.bool(forKey: DefaultsKey.notchCalendarEnabled))

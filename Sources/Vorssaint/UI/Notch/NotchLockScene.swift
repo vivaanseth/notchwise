@@ -54,6 +54,9 @@ final class NotchLockSceneState: ObservableObject {
     /// The phase it came from; the views take their timing from the pair.
     private(set) var previous: LockPhase = .wallpaper
     @Published private(set) var isPreview = false
+    /// Shown from the Music page while unlocked: the cover and lyrics at
+    /// once, whatever the lock screen's own choice of cover.
+    @Published private(set) var isPlayer = false
     @Published private(set) var options = NotchLockSceneOptions()
     /// The cover lightly blurred, sharper through the middle band.
     @Published private(set) var artSoft: NSImage?
@@ -78,13 +81,20 @@ final class NotchLockSceneState: ObservableObject {
         return isPreview ? true : model.showsMusic(playback)
     }
 
-    func begin(preview: Bool) {
+    func begin(preview: Bool, player: Bool = false) {
         isPreview = preview
-        options = .stored()
+        isPlayer = player
+        var options = NotchLockSceneOptions.stored()
+        if player {
+            if options.artStyle == .off { options.artStyle = .blurred }
+            options.lyrics = NotchLyricsSupport.isEnabled()
+        }
+        self.options = options
         previous = .wallpaper
         phase = .wallpaper
         phaseSince = Date()
-        shownAt = Date()
+        // The player takes the cover's layout at once.
+        shownAt = player ? .distantPast : Date()
         subscriptions.removeAll()
         NotchMusicService.shared.$artwork
             .receive(on: DispatchQueue.main)
@@ -353,7 +363,8 @@ struct NotchLockSceneView: View {
             }
 
             if state.isPreview && hintVisible {
-                Text(FeatureStrings.notchExtras(l10n.language).previewHint)
+                Text(state.isPlayer ? FeatureStrings.notchExtras(l10n.language).playerHint
+                     : FeatureStrings.notchExtras(l10n.language).previewHint)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 14).padding(.vertical, 7)

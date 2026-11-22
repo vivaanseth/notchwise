@@ -33,7 +33,12 @@ struct NotchNotice: Equatable {
 
     /// The sides this notice takes beside a camera, as its strip draws them.
     func wings(in geometry: NotchGeometry) -> NotchNoticeWings {
-        geometry.noticeWings(preferredWings(
+        // A new song keeps the music strip's own size: only its words change.
+        if event == .track {
+            let wing = max(Self.minimumWing, geometry.musicWingWidth)
+            return geometry.noticeWings(NotchNoticeWings(leading: wing, trailing: wing))
+        }
+        return geometry.noticeWings(preferredWings(
             wrapsMessage: NotchNotificationBannerLayout.messageLines(stripHeight: geometry.stripHeight) > 1))
     }
 
@@ -609,8 +614,10 @@ final class NotchService: ObservableObject {
     /// the island goes to before its home page.
     private var fittingPage: NotchModule? { NotchIntentService.shared.fittingPage(modules: hubModules) }
 
-    /// The page chosen in Settings to open on, or the first.
+    /// The island's home: its page of pages, with the assistant on it when
+    /// that is on, or the page chosen in Settings without it.
     var homeModule: NotchModule? {
+        if modules.contains(.voice) { return .voice }
         let saved = NotchModule(rawValue: UserDefaults.standard.string(forKey: DefaultsKey.notchHomeModule) ?? "")
         return saved.flatMap { modules.contains($0) ? $0 : nil } ?? modules.first
     }
@@ -983,7 +990,8 @@ final class NotchService: ObservableObject {
     private var playerToggleCount: Int {
         guard NotchMusicService.shared.playback != nil else { return 0 }
         let defaults = UserDefaults.standard
-        var count = 0
+        // The full-screen player's button is there whenever a song is.
+        var count = 1
         if defaults.bool(forKey: DefaultsKey.notchLyricsEnabled), AppFeature.notchLyrics.isAvailable { count += 1 }
         if defaults.bool(forKey: DefaultsKey.notchQueueEnabled), AppFeature.notchQueue.isAvailable { count += 1 }
         return count
@@ -1524,8 +1532,10 @@ final class NotchService: ObservableObject {
     var reopeningDestination: (module: NotchModule, appPanel: Bool, sections: Bool) {
         if !expanded {
             let opensActivity = UserDefaults.standard.object(forKey: DefaultsKey.notchOpensActivity) as? Bool ?? true
+            // What runs takes the opening: the activity the strip shows, or
+            // else any that runs out of sight, a timer behind a song.
             let activity = notice?.notificationID != nil ? NotchModule.notifications
-                : opensActivity ? compactActivity?.module : nil
+                : opensActivity ? (compactActivity ?? compactActivities.first)?.module : nil
             if let activity, modules.contains(activity) { return (activity, false, false) }
             if let fittingPage { return (fittingPage, false, false) }
             if UserDefaults.standard.bool(forKey: DefaultsKey.notchReturnHome) {

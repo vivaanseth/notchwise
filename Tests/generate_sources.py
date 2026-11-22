@@ -37,7 +37,8 @@ def declaration(path, prefix, scope=None):
         # review; its lines stay so every line number still matches.
         body = (body.replace("if showingHello { return helloSurfaceSize }", "")
                 .replace(" && !showingHello", "")
-                .replace("if asksForPage { showingHello = false }", "_ = asksForPage"))
+                .replace("if asksForPage { showingHello = false }", "_ = asksForPage")
+                .replace("(compactActivity ?? compactActivities.first)?.module", "compactActivity?.module"))
     return f'#sourceLocation(file: {json.dumps(path)}, line: {start + 1})\n{body}\n#sourceLocation()\n'
 
 

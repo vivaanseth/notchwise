@@ -10,7 +10,7 @@ struct NotchExtrasStrings {
         case liquidGlass, liquidGlassHint, smallIsland
         case albumArt, albumArtHint, albumArtOff, albumArtBlurred, albumArtFullScreen
         case lockLyrics, lockLyricsHint, glassClock, clockFont, roundedFont, widgets, widgetsHint
-        case preview, previewHint
+        case preview, previewHint, fullScreenPlayer, playerHint
         case weather, weatherHint, weatherPlace, currentLocation, city, cityPlaceholder, locationDenied, fahrenheit
         case focus, on, off
         case equalizer, equalizerHint, equalizerUnavailable, reset
@@ -38,6 +38,8 @@ struct NotchExtrasStrings {
         widgetsHint = text(.widgetsHint)
         preview = text(.preview)
         previewHint = text(.previewHint)
+        fullScreenPlayer = text(.fullScreenPlayer)
+        playerHint = text(.playerHint)
         weather = text(.weather)
         weatherHint = text(.weatherHint)
         weatherPlace = text(.weatherPlace)
@@ -85,6 +87,8 @@ struct NotchExtrasStrings {
     let widgetsHint: String
     let preview: String
     let previewHint: String
+    let fullScreenPlayer: String
+    let playerHint: String
     let weather: String
     let weatherHint: String
     let weatherPlace: String
@@ -117,6 +121,7 @@ struct NotchExtrasStrings {
     static let tables: [AppLanguage: [Key: String]] = [
         .enUS: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Full Screen Player", .playerHint: "Click anywhere or press Esc to exit",
             .smallIsland: "Small",
             .liquidGlassHint: "The open island bends what lies behind it, like glass. Allow Screen Recording to see your windows through it.",
             .albumArt: "Album art",
@@ -154,6 +159,7 @@ struct NotchExtrasStrings {
         ],
         .ptBR: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Player em Tela Cheia", .playerHint: "Clique em qualquer lugar ou pressione Esc para sair",
             .smallIsland: "Pequena",
             .liquidGlassHint: "A ilha aberta curva o que está atrás dela, como vidro. Permita a Gravação de Tela para ver suas janelas através dela.",
             .albumArt: "Capa do álbum",
@@ -191,6 +197,7 @@ struct NotchExtrasStrings {
         ],
         .es: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Reproductor a pantalla completa", .playerHint: "Haz clic en cualquier parte o pulsa Esc para salir",
             .smallIsland: "Pequeña",
             .liquidGlassHint: "La isla abierta curva lo que hay detrás, como el vidrio. Permite la grabación de pantalla para ver tus ventanas a través de ella.",
             .albumArt: "Portada del álbum",
@@ -228,6 +235,7 @@ struct NotchExtrasStrings {
         ],
         .tr: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Tam Ekran Oynatıcı", .playerHint: "Çıkmak için herhangi bir yere tıklayın veya Esc’ye basın",
             .smallIsland: "Küçük",
             .liquidGlassHint: "Açık ada, arkasındakini cam gibi büker. Pencerelerinizi içinden görmek için Ekran Kaydı’na izin verin.",
             .albumArt: "Albüm kapağı",
@@ -265,6 +273,7 @@ struct NotchExtrasStrings {
         ],
         .ru: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Плеер во весь экран", .playerHint: "Нажмите в любом месте или Esc, чтобы выйти",
             .smallIsland: "Маленький",
             .liquidGlassHint: "Открытый остров преломляет то, что за ним, как стекло. Разрешите запись экрана, чтобы видеть сквозь него свои окна.",
             .albumArt: "Обложка альбома",
@@ -302,6 +311,7 @@ struct NotchExtrasStrings {
         ],
         .uk: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Плеєр на весь екран", .playerHint: "Клацніть будь-де або натисніть Esc, щоб вийти",
             .smallIsland: "Маленький",
             .liquidGlassHint: "Відкритий острів заломлює те, що за ним, як скло. Дозвольте запис екрана, щоб бачити крізь нього свої вікна.",
             .albumArt: "Обкладинка альбому",
@@ -339,6 +349,7 @@ struct NotchExtrasStrings {
         ],
         .sk: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Prehrávač na celú obrazovku", .playerHint: "Kliknite kdekoľvek alebo stlačte Esc",
             .smallIsland: "Malý",
             .liquidGlassHint: "Otvorený ostrov láme to, čo je za ním, ako sklo. Povoľte nahrávanie obrazovky, aby ste cez neho videli svoje okná.",
             .albumArt: "Obal albumu",
@@ -376,6 +387,7 @@ struct NotchExtrasStrings {
         ],
         .de: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Vollbild-Player", .playerHint: "Irgendwo klicken oder Esc drücken zum Beenden",
             .smallIsland: "Klein",
             .liquidGlassHint: "Die geöffnete Insel bricht, was hinter ihr liegt, wie Glas. Erlaube die Bildschirmaufnahme, um deine Fenster durch sie zu sehen.",
             .albumArt: "Albumcover",
@@ -413,6 +425,7 @@ struct NotchExtrasStrings {
         ],
         .fr: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Lecteur plein écran", .playerHint: "Cliquez n’importe où ou appuyez sur Échap pour quitter",
             .smallIsland: "Petite",
             .liquidGlassHint: "L’île ouverte courbe ce qui se trouve derrière elle, comme du verre. Autorisez l’enregistrement de l’écran pour voir vos fenêtres à travers.",
             .albumArt: "Pochette de l’album",
@@ -450,6 +463,7 @@ struct NotchExtrasStrings {
         ],
         .it: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "Player a tutto schermo", .playerHint: "Fai clic ovunque o premi Esc per uscire",
             .smallIsland: "Piccola",
             .liquidGlassHint: "L’isola aperta curva ciò che c’è dietro, come il vetro. Consenti la registrazione dello schermo per vedere le tue finestre attraverso di essa.",
             .albumArt: "Copertina dell’album",
@@ -487,6 +501,7 @@ struct NotchExtrasStrings {
         ],
         .ja: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "フルスクリーンプレーヤー", .playerHint: "どこかをクリックするかEscキーで終了",
             .smallIsland: "小",
             .liquidGlassHint: "開いたアイランドが背後をガラスのように屈折させます。ウインドウを透かして見るには画面収録を許可してください。",
             .albumArt: "アルバムアートワーク",
@@ -524,6 +539,7 @@ struct NotchExtrasStrings {
         ],
         .ko: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "전체 화면 플레이어", .playerHint: "아무 곳이나 클릭하거나 Esc를 눌러 종료",
             .smallIsland: "작게",
             .liquidGlassHint: "열린 아일랜드가 뒤에 있는 것을 유리처럼 굴절시킵니다. 윈도우가 비쳐 보이게 하려면 화면 기록을 허용하십시오.",
             .albumArt: "앨범 아트",
@@ -561,6 +577,7 @@ struct NotchExtrasStrings {
         ],
         .zhHans: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "全屏播放器", .playerHint: "点按任意位置或按 Esc 键退出",
             .smallIsland: "小",
             .liquidGlassHint: "展开的灵动岛会像玻璃一样折射其后的内容。允许“录屏”即可透过它看到你的窗口。",
             .albumArt: "专辑插图",
@@ -598,6 +615,7 @@ struct NotchExtrasStrings {
         ],
         .zhTW: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任意位置或按 Esc 鍵離開",
             .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄製」即可透過它看到你的視窗。",
             .albumArt: "專輯插圖",
@@ -635,6 +653,7 @@ struct NotchExtrasStrings {
         ],
         .zhHK: [
             .liquidGlass: "Liquid Glass",
+            .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任何位置或按 Esc 鍵離開",
             .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄影」即可透過它看到你的視窗。",
             .albumArt: "專輯插圖",

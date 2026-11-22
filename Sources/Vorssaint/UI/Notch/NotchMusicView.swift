@@ -210,6 +210,14 @@ struct NotchMusicView: View {
         if showsQueue {
             extraButton(.queue, title: FeatureStrings.notchMusicExtras(l10n.language).queue, symbol: "list.bullet")
         }
+        if service.playback != nil {
+            // The lock screen's player, cover and lyrics, over the whole display.
+            NotchIconButton(symbol: "arrow.up.left.and.arrow.down.right",
+                            title: FeatureStrings.notchExtras(l10n.language).fullScreenPlayer) {
+                NotchService.shared.collapse()
+                NotchLockScreenService.shared.showFullScreenPlayer()
+            }
+        }
     }
 
     /// The island's way to its sections where its row does not hold it.

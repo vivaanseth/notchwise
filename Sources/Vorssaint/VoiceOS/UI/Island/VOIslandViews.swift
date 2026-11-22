@@ -10,35 +10,59 @@ private struct VOTurnsHeightKey: PreferenceKey {
 
 // MARK: - The assistant's page
 
-/// The assistant's page in the open island: VoiceOS's open notch, and
-/// nothing else, as each of the island's pages does one job. Its top bar is
-/// the island's own row, the Jarvis mark leading it and a new conversation
-/// and close ending it; below come the turns and the input row. The island
-/// is as tall as the page, as VoiceOS's notch was.
+/// The assistant's page in the open island: VoiceOS's open notch. Its top
+/// bar is the island's own row, the Jarvis mark leading it and a new
+/// conversation and close ending it; below come the turns and the input row.
+/// The island is as tall as the page, as VoiceOS's notch was.
 struct VOVoicePage: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var agent = VOAssistantController.shared
     @ObservedObject private var voice = VOAssistantVoice.shared
     @ObservedObject private var l10n = L10n.shared
+    @AppStorage(DefaultsKey.notchHiddenModules) private var hiddenModules = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The assistant on the home, unless it is off or was removed from the
+    /// island. Without it the home keeps its dashboard, looking the same.
+    private var assistant: Bool {
+        let _ = hiddenModules
+        return NotchSupport.showsAssistant()
+    }
+
+    /// Before anything is asked, the page is the island's home too: what is
+    /// running now and every page a click away, below the field. Listening
+    /// or answering, it steps aside for the conversation.
+    private var showsHub: Bool {
+        guard assistant else { return true }
+        return agent.turns.isEmpty && agent.hint == nil && (agent.phase == .idle || agent.phase == .collapsed)
+            && !service.hubModules.isEmpty
+    }
 
     /// Listening, thinking or speaking: the only time the page wears colour.
     private var assistantActive: Bool {
-        agent.phase == .listening || agent.phase == .thinking || voice.speaking
+        assistant && (agent.phase == .listening || agent.phase == .thinking || voice.speaking)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            VOExpandedNotch()
-                .contextMenu {
-                    NotchRemoveButton(item: .page(.voice),
-                                      title: FeatureStrings.notchCustomization(l10n.language).removeAssistant)
-                }
+            if assistant {
+                VOExpandedNotch()
+                    .contextMenu {
+                        NotchRemoveButton(item: .page(.voice),
+                                          title: FeatureStrings.notchCustomization(l10n.language).removeAssistant)
+                    }
+            }
+            if showsHub {
+                NotchHomeView(service: service)
+                    .padding(.top, assistant ? 14 : 2)
+                    .transition(.blurReplace)
+            }
         }
+        .animation(reduceMotion ? nil : NotchStyle.Motion.state, value: showsHub)
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { service.updateVoiceHeight($0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // At rest the page is the island's plain black, as every page is.
+        // At rest the home is the island's plain black, as every page is.
         // While the assistant listens, thinks or speaks, VoiceOS's blue rises
         // from the island's foot and settles back after, out to its edges;
         // the island's own outline clips it.
@@ -52,13 +76,21 @@ struct VOVoicePage: View {
                 .accessibilityHidden(true)
         }
         .notchBand(leading: {
-            VOJarvisGlyph(size: 17, active: assistantActive)
-                .padding(.leading, 6)
-                .accessibilityHidden(true)
+            if assistant {
+                VOJarvisGlyph(size: 17, active: assistantActive)
+                    .padding(.leading, 6)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "house.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(NotchStyle.secondary)
+                    .padding(.leading, 6)
+                    .accessibilityHidden(true)
+            }
             // The island's pages, at the top of its home.
             NotchHubPageBar(service: service)
         }, trailing: {
-            if !agent.turns.isEmpty {
+            if assistant, !agent.turns.isEmpty {
                 NotchIconButton(symbol: "square.and.pencil", title: "New conversation") {
                     agent.turns.removeAll()
                     agent.phase = .idle
