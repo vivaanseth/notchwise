@@ -665,7 +665,7 @@ final class NotchService: ObservableObject {
     /// The page the suggestion button around the island opens: the likeliest
     /// one now that is neither on screen nor a button of its own.
     var suggestedPage: NotchModule? {
-        let buttons = Set(NotchQuickAccessConfiguration.current().actions.compactMap { action -> NotchModule? in
+        let buttons = Set(NotchQuickAccessConfiguration.none.actions.compactMap { action -> NotchModule? in
             if case .module(let module) = action { return module }
             return nil
         })
@@ -979,7 +979,7 @@ final class NotchService: ObservableObject {
     /// buttons are not read for it, so a preview reads them as it draws.
     func previewGeometry(for module: NotchModule) -> NotchGeometry {
         var result = geometry.page(module, controls: NotchSupport.controls(),
-                                   sectionsButton: !NotchQuickAccessConfiguration.current().actions.contains(.explore))
+                                   sectionsButton: !NotchQuickAccessConfiguration.none.actions.contains(.explore))
         if result.pageTop == .wrapsCamera { result.pageTrailingControls = playerToggleCount }
         if module == .voice, result.layout != .small { result.pageWidth = NotchLayout.voicePageWidth }
         return result
@@ -2940,7 +2940,7 @@ final class NotchService: ObservableObject {
             removeScreenEdgeClickMonitors()
             return
         }
-        let access = NotchQuickAccessConfiguration.current()
+        let access = NotchQuickAccessConfiguration.none
         let size = surfaceSize
         let contentTransition = compactMusicTransition(transitionContent, animated: animated)
         if captureControls == nil {
@@ -3707,7 +3707,7 @@ final class NotchService: ObservableObject {
         var next = baseGeometry(for: screen)
         let sameMenuBar = next.hasSameMenuBar(as: geometry)
         if sameMenuBar { next.compactSideRoom = geometry.compactSideRoom }
-        let access = NotchQuickAccessConfiguration.current()
+        let access = NotchQuickAccessConfiguration.none
         next.quickAccessBottomInset = access.hasBottom ? NotchQuickAccessLayout.gutter : 0
         // Read with the floating buttons rather than on every layout pass,
         // which would decode them each time.

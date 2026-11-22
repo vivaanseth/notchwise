@@ -239,9 +239,6 @@ struct NotchSettings: View {
 
     private var layoutPage: some View {
         VStack(alignment: .leading, spacing: 20) {
-            NotchLayoutEditor(configuration: access, size: $size, width: $customWidth, height: $customHeight) {
-                selectedModule = .controls; tab = .content
-            }
             SettingsCard(title: text.size) {
                 HStack(spacing: 10) {
                     choice(extras.smallIsland, symbol: "capsule", selected: size == NotchSize.small.rawValue) { size = NotchSize.small.rawValue }

@@ -1511,6 +1511,11 @@ struct NotchQuickAccessConfiguration: Equatable, Codable {
     var actions: [NotchQuickAction] { buttons.compactMap(\.action) }
     var hasBottom: Bool { buttons.contains { $0.side == .bottom } }
 
+    /// What the island draws around itself: nothing. Round buttons beside the
+    /// island looked tacked on, and its own row of pages reaches every one;
+    /// a layout saved earlier stays stored, unused.
+    static let none = Self(buttons: [])
+
     init(buttons: [NotchQuickButton]) { self.buttons = buttons }
 
     /// Stable IDs allow the previous single-side preferences to remain live

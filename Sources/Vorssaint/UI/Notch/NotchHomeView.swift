@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import Darwin
 import EventKit
 import SwiftUI
 
@@ -40,6 +41,16 @@ struct NotchHomeView: View {
                     ForEach(tiles, id: \.self) { tile($0).transition(.blurReplace) }
                 }
                 .frame(height: 46)
+            }
+            // The room one running thing leaves goes to things to start; with
+            // nothing running, a look at the Mac and the day's agents too.
+            if live.count <= 1 {
+                NotchHomeQuickStart(service: service)
+                    .transition(.blurReplace)
+            }
+            if live.isEmpty {
+                NotchHomeVitalsRow(service: service)
+                    .transition(.blurReplace)
             }
             if service.hubModules.contains(.calendar) {
                 NotchHomeUpNext(service: service)
@@ -647,5 +658,210 @@ private struct NotchHomePauseButton: View {
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16))
         .opacity(session.completed ? 0 : 1)
+    }
+}
+
+// MARK: - With nothing running
+
+/// One click to start something: a focus timer, keeping the Mac awake, a
+/// screenshot or a note, each shown only where its feature is on.
+private struct NotchHomeQuickStart: View {
+    let service: NotchService
+    @ObservedObject private var awake = KeepAwakeManager.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let locale = l10n.language.formattingLocale()
+        let focus = Measurement(value: 25, unit: UnitDuration.minutes)
+            .formatted(.measurement(width: .abbreviated, usage: .asProvided).locale(locale))
+        HStack(spacing: 8) {
+            if service.hubModules.contains(.timer) {
+                NotchHomeChip(symbol: "timer", title: focus, tint: .orange) {
+                    NotchTimerService.shared.start(mode: .pomodoro, minutes: 25)
+                }
+            }
+            if AppFeature.keepAwake.isAvailable {
+                NotchHomeChip(symbol: awake.isActive ? "cup.and.saucer.fill" : "cup.and.saucer", title: l10n.s.keepAwakeTitle,
+                              tint: .yellow, active: awake.isActive, action: awake.toggle)
+            }
+            if AppFeature.screenshot.isAvailable {
+                NotchHomeChip(symbol: "camera.viewfinder", title: FeatureStrings.recentCaptures(l10n.language).screenshot,
+                              tint: .purple) {
+                    service.perform { ScreenshotService.shared.capture() }
+                }
+            }
+            if AppFeature.scratchpad.isAvailable {
+                NotchHomeChip(symbol: "note.text", title: FeatureStrings.scratchpad(l10n.language).pageTitle,
+                              tint: .mint, action: service.openScratchpad)
+            }
+        }
+        .frame(height: 50)
+    }
+}
+
+/// A rounded chip: its mark in its colour over a short name. On, it fills
+/// with that colour.
+private struct NotchHomeChip: View {
+    let symbol: String
+    let title: String
+    let tint: Color
+    var active = false
+    let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(active ? Color.black : tint)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(active ? Color.black.opacity(0.8) : NotchStyle.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(active ? AnyShapeStyle(tint) : AnyShapeStyle(tint.opacity(0.12)))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .notchPlatter(cornerRadius: 13)
+        .animation(reduceMotion ? nil : NotchStyle.Motion.state, value: active)
+        .help(title)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// The Mac's load and memory as they are now, and what the agents have
+/// cost today, each a click from its page.
+private struct NotchHomeVitalsRow: View {
+    let service: NotchService
+    @StateObject private var vitals = NotchHomeVitals()
+    @ObservedObject private var usage = AgentUsageService.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let today = usage.snapshot.usage(.today).total
+        HStack(spacing: 8) {
+            NotchHomeMeter(title: l10n.s.cpuLabel, fraction: vitals.cpu, tint: .green) { service.select(.system) }
+            NotchHomeMeter(title: l10n.s.memorySection, fraction: vitals.memory, tint: .cyan) { service.select(.system) }
+            if service.hubModules.contains(.agents), today.cost > 0 || today.requests > 0 {
+                Button { service.select(.agents) } label: {
+                    HStack(spacing: 7) {
+                        NotchAgentGlyph(provider: .claude, size: 15, working: false)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(AgentFormat.cost(today.cost))
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(NotchStyle.primary)
+                            Text(FeatureStrings.notchAgents(l10n.language).today)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(NotchStyle.tertiary)
+                        }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .notchPlatter(cornerRadius: 13)
+            }
+        }
+        .frame(height: 44)
+        .onAppear { vitals.start() }
+        .onDisappear { vitals.stop() }
+    }
+}
+
+/// A reading as a share: its name, its percentage and a bar.
+private struct NotchHomeMeter: View {
+    let title: String
+    let fraction: Double?
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 4) {
+                    Text(title)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NotchStyle.tertiary)
+                    Spacer(minLength: 2)
+                    Text(fraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "–")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(NotchStyle.primary)
+                }
+                .lineLimit(1)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(tint.opacity(0.2))
+                        Capsule().fill(tint)
+                            .frame(width: max(4, proxy.size.width * min(1, max(0, fraction ?? 0))))
+                    }
+                }
+                .frame(height: 4)
+            }
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .notchPlatter(cornerRadius: 13)
+        .animation(.smooth(duration: 0.6), value: fraction)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// CPU load and memory in use, read every two seconds only while Home shows
+/// them: two small system calls, nothing kept.
+private final class NotchHomeVitals: ObservableObject {
+    @Published private(set) var cpu: Double?
+    @Published private(set) var memory: Double?
+    private var timer: Timer?
+    private var previous: (busy: UInt64, total: UInt64)?
+
+    func start() {
+        guard timer == nil else { return }
+        read()
+        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.read() }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        previous = nil
+    }
+
+    private func read() {
+        if let usage = SystemInfo.memoryUsage(), usage.total > 0 {
+            memory = Double(usage.used) / Double(usage.total)
+        }
+        var info = host_cpu_load_info()
+        var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { host_statistics(host, HOST_CPU_LOAD_INFO, $0, &count) }
+        }
+        guard result == KERN_SUCCESS else { return }
+        let busy = UInt64(info.cpu_ticks.0) + UInt64(info.cpu_ticks.1) + UInt64(info.cpu_ticks.3)
+        let total = busy + UInt64(info.cpu_ticks.2)
+        defer { previous = (busy, total) }
+        guard let previous, total > previous.total else { return }
+        cpu = Double(busy - previous.busy) / Double(total - previous.total)
     }
 }

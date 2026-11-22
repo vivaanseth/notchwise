@@ -41,7 +41,10 @@ def declaration(path, prefix, scope=None):
                 .replace("(compactActivity ?? compactActivities.first)?.module", "compactActivity?.module")
                 # The glass's screen capture is not part of what they review either.
                 .replace("ScreenBackdrop.shared.setIslandOpen(glassShown)", "_ = glassShown")
-                .replace("ScreenBackdrop.shared.setIslandOpen(false)", ""))
+                .replace("ScreenBackdrop.shared.setIslandOpen(false)", "")
+                # The island's own copy has no buttons around it; the contracts'
+                # stand-in names the layout as it did.
+                .replace("NotchQuickAccessConfiguration.none", "NotchQuickAccessConfiguration.current()"))
     return f'#sourceLocation(file: {json.dumps(path)}, line: {start + 1})\n{body}\n#sourceLocation()\n'
 
 
