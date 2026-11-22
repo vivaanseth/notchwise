@@ -1,163 +1,304 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Vorssaint
 
+import EventKit
 import SwiftUI
 
-/// The island's home. Always there: a glance at the time, the weather and the
-/// battery, and a dock of every page. Between them, only what is in use: the
-/// song as it plays, the timer as it runs, the agents at work, a download
-/// and the next event, each in a card of its own kind, a click from its page.
+/// The island's home. Always there: a sky that follows the time of day with
+/// a greeting, the clock, the weather and the battery, and what is up next in
+/// the calendar. Between them, only what is in use: the most important thing
+/// running large, the song first, and the rest as tiles beside each other.
+/// The pages are the island's own row of icons above, so the home repeats none.
 struct NotchHomeView: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var music = NotchMusicService.shared
-    @ObservedObject private var timer = NotchTimerService.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var downloads = NotchDownloadService.shared
-    @ObservedObject private var calendar = NotchCalendarService.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let spacing: CGFloat = 8
 
-    /// The small cards, those in use, the first two in this order.
-    private enum Card: Hashable { case timer, agents, downloads, calendar }
+    /// What runs now, in the order it earns the large card.
+    enum Live: Hashable { case music, agents, timer, downloads }
 
     var body: some View {
         let running = Set(service.compactActivities)
-        let playing = running.contains(.music) || music.playback?.isPlaying == true
-        let cards = Array(([Card.timer, .agents, .downloads, .calendar] as [Card]).filter { card in
-            switch card {
-            case .timer: return running.contains(.timer)
-            case .agents: return running.contains(.agents)
-            case .downloads: return running.contains(.downloads)
-            case .calendar: return running.contains(.calendar) || calendar.countdown?.isShown(at: Date()) == true
-            }
-        }.prefix(2))
+        let live = Self.live(running: running, music: music.playback, agents: !usage.snapshot.live.isEmpty,
+                             downloading: downloads.items.contains { $0.active && !$0.completed })
+        // Two things running each get a card; past that, the rest are tiles.
+        let cards = live.count == 2 ? live : Array(live.prefix(1))
+        let tiles = live.count > 2 ? Array(live.dropFirst().prefix(3)) : []
         VStack(spacing: Self.spacing) {
-            NotchHomeGlance()
-            if playing, music.playback != nil {
-                NotchHomeMusicCard(service: service)
+            NotchHomeSky()
+            ForEach(Array(cards.enumerated()), id: \.element) { index, card in
+                spotlightView(card)
+                    .frame(height: index == 0 ? 60 : 52)
                     .transition(.blurReplace)
             }
-            if !cards.isEmpty {
+            if !tiles.isEmpty {
                 HStack(spacing: Self.spacing) {
-                    ForEach(cards, id: \.self) { card in
-                        smallCard(card).transition(.blurReplace)
-                    }
+                    ForEach(tiles, id: \.self) { tile($0).transition(.blurReplace) }
                 }
-                .frame(height: 52)
+                .frame(height: 46)
             }
-            NotchHomeDock(service: service, running: running)
+            if service.hubModules.contains(.calendar) {
+                NotchHomeUpNext(service: service)
+            }
         }
-        .animation(reduceMotion ? nil : NotchStyle.Motion.layout, value: playing)
-        .animation(reduceMotion ? nil : NotchStyle.Motion.layout, value: cards)
+        .animation(reduceMotion ? nil : NotchStyle.Motion.layout, value: live)
     }
 
-    @ViewBuilder private func smallCard(_ card: Card) -> some View {
-        switch card {
-        case .timer: NotchHomeTimerCard(service: service)
+    static func live(running: Set<NotchCompactActivity>, music: NotchPlayback?, agents: Bool, downloading: Bool) -> [Live] {
+        var live: [Live] = []
+        if let music, running.contains(.music) || music.isPlaying { live.append(.music) }
+        if running.contains(.agents), agents { live.append(.agents) }
+        if running.contains(.timer) { live.append(.timer) }
+        if running.contains(.downloads), downloading { live.append(.downloads) }
+        return live
+    }
+
+    @ViewBuilder private func spotlightView(_ live: Live) -> some View {
+        switch live {
+        case .music: NotchHomeMusicCard(service: service)
         case .agents: NotchHomeAgentsCard(service: service)
+        case .timer: NotchHomeTimerCard(service: service)
         case .downloads: NotchHomeDownloadCard(service: service)
-        case .calendar: NotchHomeCalendarCard(service: service)
+        }
+    }
+
+    @ViewBuilder private func tile(_ live: Live) -> some View {
+        switch live {
+        case .music: EmptyView()
+        case .agents: NotchHomeAgentsTile(service: service)
+        case .timer: NotchHomeTimerTile(service: service)
+        case .downloads: NotchHomeDownloadTile(service: service)
         }
     }
 }
 
 // MARK: - Always there
 
-/// The time large, the day beside it, and the weather and the battery at the end.
-private struct NotchHomeGlance: View {
+/// The time of day as a sky: dawn, day, dusk or night, behind a greeting, the
+/// clock and the day, with the weather and the battery at the end.
+private struct NotchHomeSky: View {
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var weather = NotchWeatherService.shared
+    @ObservedObject private var focus = NotchFocusService.shared
     @State private var battery = LockBattery.read()
+
+    enum Phase { case dawn, day, dusk, night }
+
+    static func phase(hour: Int) -> Phase {
+        switch hour {
+        case 5..<8: return .dawn
+        case 8..<17: return .day
+        case 17..<20: return .dusk
+        default: return .night
+        }
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let locale = l10n.language.formattingLocale()
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(context.date.formatted(.dateTime.hour().minute().locale(locale)))
-                    .font(.system(size: 22, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-                    .foregroundStyle(NotchStyle.primary)
-                Text(context.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().locale(locale)))
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(NotchStyle.secondary)
-                Spacer(minLength: 6)
+            let text = FeatureStrings.notchExtras(l10n.language)
+            let hour = Calendar.current.component(.hour, from: context.date)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(hour >= 5 && hour < 12 ? text.greetingMorning : hour >= 12 && hour < 17 ? text.greetingAfternoon
+                         : text.greetingEvening)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.75))
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(context.date.formatted(.dateTime.hour().minute().locale(locale)))
+                            .font(.system(size: 26, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .foregroundStyle(NotchStyle.primary)
+                        Text(context.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().locale(locale)))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                if focus.isFocused {
+                    Image(systemName: focus.symbol)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.indigo)
+                        .frame(width: 30, height: 30)
+                        .background(.black.opacity(0.25), in: Circle())
+                        .help(focus.modeName)
+                        .accessibilityLabel(focus.modeName)
+                }
                 if weather.isEnabled, let temperature = weather.displayTemperature() {
-                    Label(temperature, systemImage: weather.symbol)
-                        .symbolRenderingMode(.multicolor)
+                    VStack(spacing: 1) {
+                        Image(systemName: weather.symbol)
+                            .symbolRenderingMode(.multicolor)
+                            .font(.system(size: 16))
+                        Text(temperature)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(NotchStyle.primary)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                if let battery {
-                    Label("\(battery.percent)%", systemImage: battery.plugged ? "bolt.fill" : Self.batterySymbol(battery.percent))
-                        .foregroundStyle(battery.percent <= 20 && !battery.plugged ? Color.red : NotchStyle.secondary)
-                }
+                if let battery { NotchHomeBatteryRing(reading: battery) }
             }
-            .font(.system(size: 12, weight: .semibold))
-            .labelStyle(NotchHomeCompactLabel())
-            .foregroundStyle(NotchStyle.secondary)
-            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(height: 56)
+            .background { NotchHomeSkyBackdrop(phase: Self.phase(hour: hour)) }
+            .notchPlatter(cornerRadius: 16)
             .onAppear { battery = LockBattery.read() }
             .onChange(of: context.date) { battery = LockBattery.read() }
         }
-        .frame(height: 30)
-        .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
     }
+}
 
-    static func batterySymbol(_ level: Int) -> String {
-        switch level {
-        case ..<13: return "battery.0percent"
-        case ..<38: return "battery.25percent"
-        case ..<63: return "battery.50percent"
-        case ..<88: return "battery.75percent"
-        default: return "battery.100percent"
+/// The sky's colours for its phase, with the sun's glow by day or a few
+/// stars at night. Still, so it costs nothing between minutes.
+private struct NotchHomeSkyBackdrop: View {
+    let phase: NotchHomeSky.Phase
+
+    var body: some View {
+        let colors: [Color] = switch phase {
+        case .dawn: [Color(red: 0.98, green: 0.56, blue: 0.40), Color(red: 0.42, green: 0.33, blue: 0.64)]
+        case .day: [Color(red: 0.28, green: 0.58, blue: 0.94), Color(red: 0.15, green: 0.32, blue: 0.66)]
+        case .dusk: [Color(red: 0.96, green: 0.50, blue: 0.32), Color(red: 0.50, green: 0.24, blue: 0.60)]
+        case .night: [Color(red: 0.18, green: 0.22, blue: 0.42), Color(red: 0.05, green: 0.07, blue: 0.17)]
         }
+        ZStack {
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                .opacity(0.62)
+            GeometryReader { proxy in
+                if phase == .night {
+                    ForEach(Self.stars, id: \.x) { star in
+                        Circle().fill(.white.opacity(star.opacity))
+                            .frame(width: star.size, height: star.size)
+                            .position(x: proxy.size.width * star.x, y: proxy.size.height * star.y)
+                    }
+                } else {
+                    // The sun low on the right at dawn and dusk, high by day.
+                    let glow: Color = phase == .day ? Color(red: 1, green: 0.93, blue: 0.62) : Color(red: 1, green: 0.72, blue: 0.4)
+                    RadialGradient(colors: [glow.opacity(0.55), glow.opacity(0)], center: .center, startRadius: 2, endRadius: 46)
+                        .frame(width: 92, height: 92)
+                        .position(x: proxy.size.width * 0.72, y: phase == .day ? 4 : proxy.size.height * 0.95)
+                }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private struct Star { let x: CGFloat; let y: CGFloat; let size: CGFloat; let opacity: Double }
+    private static let stars = [
+        Star(x: 0.52, y: 0.22, size: 1.6, opacity: 0.7), Star(x: 0.58, y: 0.62, size: 1.2, opacity: 0.45),
+        Star(x: 0.64, y: 0.34, size: 2, opacity: 0.8), Star(x: 0.69, y: 0.78, size: 1.2, opacity: 0.4),
+        Star(x: 0.47, y: 0.8, size: 1.4, opacity: 0.5), Star(x: 0.61, y: 0.12, size: 1.2, opacity: 0.55),
+    ]
+}
+
+/// The battery as a ring that empties, green while it charges and red when low.
+private struct NotchHomeBatteryRing: View {
+    let reading: LockBattery.Reading
+
+    var body: some View {
+        let low = reading.percent <= 20 && !reading.plugged
+        let color: Color = reading.plugged ? .green : low ? .red : .white
+        ZStack {
+            Circle().stroke(.white.opacity(0.18), lineWidth: 3)
+            Circle().trim(from: 0, to: CGFloat(min(100, max(0, reading.percent))) / 100)
+                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            VStack(spacing: -1) {
+                if reading.plugged {
+                    Image(systemName: "bolt.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.green)
+                }
+                Text("\(reading.percent)")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(NotchStyle.primary)
+            }
+        }
+        .frame(width: 32, height: 32)
+        .accessibilityElement()
+        .accessibilityLabel("\(reading.percent)%")
     }
 }
 
-private struct NotchHomeCompactLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 3) { configuration.icon; configuration.title }
-    }
-}
-
-/// Every page as its mark in its colour, in a row that scrolls. A page that
-/// runs now has a dot in its colour under its mark.
-private struct NotchHomeDock: View {
-    @ObservedObject var service: NotchService
-    let running: Set<NotchCompactActivity>
+/// The calendar's next event today, in its calendar's colour, and when it
+/// starts or how long it has left; once the day is done, that it is.
+private struct NotchHomeUpNext: View {
+    let service: NotchService
+    @ObservedObject private var calendar = NotchCalendarService.shared
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(service.hubModules) { page in
-                    let live = running.contains { $0.module == page }
-                    Button { service.select(page) } label: {
-                        NotchIconChip(symbol: page.symbol, tint: page.tint, glyph: page.settingsGlyph, size: 28)
-                            .frame(width: 36, height: 34)
-                            .overlay(alignment: .bottom) {
-                                Circle().fill(live ? page.tint : .clear).frame(width: 4, height: 4).offset(y: 3)
-                            }
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(NotchButtonStyle(cornerRadius: 9))
-                    .help(page.title(l10n.language))
-                    .accessibilityLabel(page.title(l10n.language))
+        // Only a calendar that has been read can say the day is free.
+        if EKEventStore.authorizationStatus(for: .event) == .fullAccess, !calendar.loading {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                let now = context.date
+                let text = FeatureStrings.notchExtras(l10n.language)
+                let next = calendar.events.first { event in
+                    !event.allDay && event.end > now && (event.start <= now || Calendar.current.isDateInToday(event.start))
                 }
+                Button { service.select(.calendar) } label: {
+                    HStack(spacing: 9) {
+                        if let next {
+                            let ongoing = next.start <= now
+                            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                .fill(next.color.color)
+                                .frame(width: 3, height: 22)
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(text.upNext)
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(NotchStyle.tertiary)
+                                Text(NotchCalendarStrip.displayTitle(next, untitled: FeatureStrings.notchCalendar(l10n.language).untitled))
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(NotchStyle.primary)
+                            }
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Group {
+                                if ongoing {
+                                    HStack(spacing: 4) {
+                                        Circle().fill(next.color.color).frame(width: 5, height: 5)
+                                        Text(next.end, style: .relative)
+                                    }
+                                } else if next.start.timeIntervalSince(now) < 3600 {
+                                    Text(next.start, style: .relative)
+                                } else {
+                                    Text(next.start, style: .time)
+                                }
+                            }
+                            .font(.system(size: 11, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(NotchStyle.secondary)
+                            .lineLimit(1)
+                        } else {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Color.green.opacity(0.85))
+                            Text(text.freeToday)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(NotchStyle.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(.horizontal, 11)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .notchPlatter(cornerRadius: 12)
             }
-            .padding(.horizontal, 2)
         }
-        .frame(height: 40)
-        .padding(.horizontal, 2)
-        .notchPlatter(cornerRadius: 14)
     }
 }
 
-// MARK: - In use
+// MARK: - In use, large
 
-/// The song, on a card tinted from its cover: the cover, its words, the
-/// player's buttons and a thin line of where it is.
+/// The song over its own cover, blurred and darkened: the cover, its words,
+/// the live bars, the player's buttons and a thin line of where it is.
 private struct NotchHomeMusicCard: View {
     @ObservedObject var service: NotchService
     @ObservedObject private var music = NotchMusicService.shared
@@ -170,14 +311,19 @@ private struct NotchHomeMusicCard: View {
             HStack(spacing: 10) {
                 Button { service.select(.music) } label: {
                     HStack(spacing: 10) {
-                        NotchArtwork(image: music.artwork, size: 38, source: playback.track)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(playback.track.title ?? text.mediaNowPlaying)
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(NotchStyle.primary)
+                        NotchArtwork(image: music.artwork, size: 42, source: playback.track)
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text(playback.track.title ?? text.mediaNowPlaying)
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(NotchStyle.primary)
+                                if playback.isPlaying {
+                                    NotchLiveEqualizerBars(isPlaying: true, bars: 4, barWidth: 2, height: 10, tint: tint)
+                                }
+                            }
                             Text(playback.track.artist ?? playback.track.album ?? "")
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(NotchStyle.secondary)
+                                .foregroundStyle(.white.opacity(0.7))
                         }
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -190,24 +336,37 @@ private struct NotchHomeMusicCard: View {
                 transport(playback.isPlaying ? "pause.fill" : "play.fill", .toggle, title: text.mediaPlayPause, playback: playback, size: 16)
                 transport("forward.fill", .next, title: text.mediaNext, playback: playback)
             }
-            .padding(.horizontal, 8)
-            .frame(height: 52)
+            .padding(.horizontal, 9)
+            .frame(maxHeight: .infinity)
             .background {
-                LinearGradient(colors: [tint.opacity(0.32), tint.opacity(0.06)], startPoint: .leading, endPoint: .trailing)
-                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                ZStack {
+                    if let artwork = music.artwork {
+                        Image(nsImage: artwork)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .blur(radius: 24, opaque: true)
+                            .saturation(1.4)
+                            .opacity(0.7)
+                    }
+                    LinearGradient(colors: [tint.opacity(0.35), .black.opacity(0.35)], startPoint: .leading, endPoint: .trailing)
+                }
+                .allowsHitTesting(false)
             }
-            .notchPlatter(cornerRadius: 14)
+            .notchPlatter(cornerRadius: 16)
             .overlay(alignment: .bottom) {
                 TimelineView(.periodic(from: .now, by: 1)) { context in
                     GeometryReader { proxy in
                         let progress = playback.duration > 0 ? playback.position(at: context.date) / playback.duration : 0
-                        Capsule().fill(tint.opacity(0.9))
-                            .frame(width: max(0, proxy.size.width * min(1, progress)), height: 2)
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(.white.opacity(0.15))
+                            Capsule().fill(.white.opacity(0.85))
+                                .frame(width: max(0, proxy.size.width * min(1, progress)))
+                        }
                     }
                     .frame(height: 2)
                 }
-                .padding(.horizontal, 14)
-                .padding(.bottom, 4)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 5)
                 .allowsHitTesting(false)
             }
         }
@@ -229,32 +388,21 @@ private struct NotchHomeMusicCard: View {
     }
 }
 
-/// A small card: a mark, a line and a reading, a click from its page.
-private struct NotchHomeSmallCard<Mark: View, Trailing: View>: View {
+/// A large card in a colour of its own, a click from its page.
+private struct NotchHomeSpotlight<Mark: View, Words: View, Trailing: View>: View {
     let page: NotchModule
-    let title: String
-    let reading: String
+    let tint: Color
     let service: NotchService
     @ViewBuilder let mark: () -> Mark
+    @ViewBuilder let words: () -> Words
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             Button { service.select(page) } label: {
-                HStack(spacing: 8) {
-                    mark()
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title)
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(NotchStyle.secondary)
-                        Text(reading)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(NotchStyle.primary)
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 10) {
+                    mark().frame(width: 42, height: 42)
+                    words().lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -262,12 +410,65 @@ private struct NotchHomeSmallCard<Mark: View, Trailing: View>: View {
             trailing()
         }
         .padding(.horizontal, 9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .notchPlatter(cornerRadius: 14)
+        .frame(maxHeight: .infinity)
+        .background {
+            LinearGradient(colors: [tint.opacity(0.34), tint.opacity(0.05)], startPoint: .leading, endPoint: .trailing)
+                .allowsHitTesting(false)
+        }
+        .notchPlatter(cornerRadius: 16)
     }
 }
 
-/// The timer's clock on a ring that empties as it runs, with its pause.
+/// The agent at work: its mark moving, its project and how long this turn
+/// has run, with what it has cost so far.
+private struct NotchHomeAgentsCard: View {
+    let service: NotchService
+    @ObservedObject private var usage = AgentUsageService.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let sessions = usage.snapshot.live.sorted { $0.started < $1.started }
+        if let session = sessions.first {
+            NotchHomeSpotlight(page: .agents, tint: session.provider.tint, service: service) {
+                ZStack {
+                    Circle().fill(session.provider.tint.opacity(0.2))
+                    NotchAgentGlyph(provider: session.provider, size: 20)
+                }
+            } words: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(session.provider.displayName + (sessions.count > 1 ? "  +\(sessions.count - 1)" : ""))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(NotchStyle.primary)
+                    Text(NotchHomeAgentsCard.project(session) ?? NotchModule.agents.title(l10n.language))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            } trailing: {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(timerInterval: session.started...Date.distantFuture, countsDown: false)
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(NotchStyle.primary)
+                        .frame(minWidth: 56, alignment: .trailing)
+                    if session.cost > 0 {
+                        Text(AgentFormat.cost(session.cost))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(NotchStyle.secondary)
+                    }
+                }
+                .padding(.trailing, 4)
+            }
+        }
+    }
+
+    /// The project's folder name, not its whole path.
+    static func project(_ session: AgentLiveSession) -> String? {
+        let name = session.project.contains("/") ? URL(fileURLWithPath: session.project).lastPathComponent : session.project
+        return name.isEmpty ? nil : name
+    }
+}
+
+/// The timer's clock large on a ring that empties as it runs, with its pause.
 private struct NotchHomeTimerCard: View {
     let service: NotchService
     @ObservedObject private var timer = NotchTimerService.shared
@@ -276,53 +477,27 @@ private struct NotchHomeTimerCard: View {
     var body: some View {
         let session = timer.session
         let strings = FeatureStrings.notchActivities(l10n.language)
-        let reading = session.reading(at: timer.now)
-        let left = session.countsUp || session.duration <= 0 ? 1 : min(1, max(0, reading / session.duration))
-        NotchHomeSmallCard(page: .timer, title: session.mode == .pomodoro ? strings.phase(session.phase) : strings.timer,
-                           reading: NotchTimerSupport.clockText(for: session, at: timer.now), service: service) {
-            ZStack {
-                Circle().stroke(Color.orange.opacity(0.25), lineWidth: 3)
-                Circle().trim(from: 0, to: left)
-                    .stroke(Color.orange, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Image(systemName: session.countsUp ? "stopwatch.fill" : "timer")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.orange)
-            }
-            .frame(width: 26, height: 26)
-        } trailing: {
-            Button { timer.pauseOrResume() } label: {
-                Image(systemName: session.isPaused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 11, weight: .bold))
+        NotchHomeSpotlight(page: .timer, tint: .orange, service: service) {
+            NotchHomeRing(fraction: NotchHomeTimerTile.left(session, now: timer.now), tint: .orange, lineWidth: 4,
+                          symbol: session.countsUp ? "stopwatch.fill" : "timer")
+        } words: {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(session.mode == .pomodoro ? strings.phase(session.phase) : strings.timer)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                Text(NotchTimerSupport.clockText(for: session, at: timer.now))
+                    .font(.system(size: 22, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
                     .foregroundStyle(NotchStyle.primary)
-                    .frame(width: 24, height: 24)
-                    .background(NotchStyle.control, in: Circle())
             }
-            .buttonStyle(NotchButtonStyle(cornerRadius: 12))
-            .opacity(session.completed ? 0 : 1)
+        } trailing: {
+            NotchHomePauseButton()
         }
     }
 }
 
-/// The agents at work, by their marks.
-private struct NotchHomeAgentsCard: View {
-    let service: NotchService
-    @ObservedObject private var usage = AgentUsageService.shared
-    @ObservedObject private var l10n = L10n.shared
-
-    var body: some View {
-        let working = AgentProvider.allCases.filter { provider in usage.snapshot.live.contains { $0.provider == provider } }
-        NotchHomeSmallCard(page: .agents, title: NotchModule.agents.title(l10n.language),
-                           reading: working.map(\.displayName).joined(separator: " · "), service: service) {
-            HStack(spacing: -4) {
-                ForEach(working) { NotchAgentGlyph(provider: $0, size: 18) }
-            }
-            .frame(minWidth: 26)
-        } trailing: { EmptyView() }
-    }
-}
-
-/// A download's progress, without its name taking the card.
+/// A download's progress, its name and its share done.
 private struct NotchHomeDownloadCard: View {
     let service: NotchService
     @ObservedObject private var downloads = NotchDownloadService.shared
@@ -331,39 +506,146 @@ private struct NotchHomeDownloadCard: View {
     var body: some View {
         let item = downloads.items.first { $0.active && !$0.completed }
         let fraction = item?.fraction
-        NotchHomeSmallCard(page: .downloads, title: item?.name ?? NotchModule.downloads.title(l10n.language),
-                           reading: fraction.map { "\(Int(($0 * 100).rounded()))%" }
-                            ?? FeatureStrings.notchFiles(l10n.language).inProgress, service: service) {
-            ZStack {
-                Circle().stroke(Color.blue.opacity(0.25), lineWidth: 3)
-                Circle().trim(from: 0, to: fraction ?? 0.15)
-                    .stroke(Color.blue, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold)).foregroundStyle(.blue)
+        NotchHomeSpotlight(page: .downloads, tint: .blue, service: service) {
+            NotchHomeRing(fraction: fraction ?? 0.15, tint: .blue, lineWidth: 4, symbol: "arrow.down")
+        } words: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item?.name ?? NotchModule.downloads.title(l10n.language))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(NotchStyle.primary)
+                Text(fraction.map { "\(Int(($0 * 100).rounded()))%" } ?? FeatureStrings.notchFiles(l10n.language).inProgress)
+                    .font(.system(size: 11, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.7))
             }
-            .frame(width: 26, height: 26)
         } trailing: { EmptyView() }
     }
 }
 
-/// The next event: its calendar's colour, its title and how long until it.
-private struct NotchHomeCalendarCard: View {
+// MARK: - In use, small
+
+/// A tile beside the others: a mark over a reading, a click from its page.
+private struct NotchHomeTile<Mark: View>: View {
+    let page: NotchModule
+    let reading: Text
+    let caption: String
     let service: NotchService
-    @ObservedObject private var calendar = NotchCalendarService.shared
+    @ViewBuilder let mark: () -> Mark
+
+    var body: some View {
+        Button { service.select(page) } label: {
+            HStack(spacing: 8) {
+                mark().frame(width: 26, height: 26)
+                VStack(alignment: .leading, spacing: 0) {
+                    reading
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(NotchStyle.primary)
+                    Text(caption)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(NotchStyle.tertiary)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, 9)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .notchPlatter(cornerRadius: 13)
+    }
+}
+
+private struct NotchHomeAgentsTile: View {
+    let service: NotchService
+    @ObservedObject private var usage = AgentUsageService.shared
+
+    var body: some View {
+        let sessions = usage.snapshot.live.sorted { $0.started < $1.started }
+        if let session = sessions.first {
+            NotchHomeTile(page: .agents, reading: Text(timerInterval: session.started...Date.distantFuture, countsDown: false),
+                          caption: session.provider.displayName, service: service) {
+                NotchAgentGlyph(provider: session.provider, size: 18)
+            }
+        }
+    }
+}
+
+private struct NotchHomeTimerTile: View {
+    let service: NotchService
+    @ObservedObject private var timer = NotchTimerService.shared
     @ObservedObject private var l10n = L10n.shared
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            if let countdown = calendar.countdown {
-                let text = FeatureStrings.notchCalendar(l10n.language)
-                NotchHomeSmallCard(page: .calendar, title: NotchCalendarStrip.displayTitle(countdown.event, untitled: text.untitled),
-                                   reading: NotchCalendarSupport.countdownText(until: countdown.target, now: context.date),
-                                   service: service) {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(countdown.event.color.color)
-                        .frame(width: 4, height: 28)
-                } trailing: { EmptyView() }
-            }
+        let session = timer.session
+        let strings = FeatureStrings.notchActivities(l10n.language)
+        NotchHomeTile(page: .timer, reading: Text(NotchTimerSupport.clockText(for: session, at: timer.now)),
+                      caption: session.mode == .pomodoro ? strings.phase(session.phase) : strings.timer, service: service) {
+            NotchHomeRing(fraction: Self.left(session, now: timer.now), tint: .orange, lineWidth: 3,
+                          symbol: session.countsUp ? "stopwatch.fill" : "timer")
         }
+    }
+
+    /// What is left of the timer, or a full ring for a stopwatch.
+    static func left(_ session: NotchTimerSession, now: TimeInterval) -> CGFloat {
+        let reading = session.reading(at: now)
+        return session.countsUp || session.duration <= 0 ? 1 : CGFloat(min(1, max(0, reading / session.duration)))
+    }
+}
+
+private struct NotchHomeDownloadTile: View {
+    let service: NotchService
+    @ObservedObject private var downloads = NotchDownloadService.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let fraction = downloads.items.first { $0.active && !$0.completed }?.fraction
+        NotchHomeTile(page: .downloads,
+                      reading: Text(fraction.map { "\(Int(($0 * 100).rounded()))%" } ?? "…"),
+                      caption: NotchModule.downloads.title(l10n.language), service: service) {
+            NotchHomeRing(fraction: fraction ?? 0.15, tint: .blue, lineWidth: 3, symbol: "arrow.down")
+        }
+    }
+}
+
+// MARK: - Parts
+
+/// A ring that fills to `fraction` around its symbol.
+private struct NotchHomeRing: View {
+    let fraction: CGFloat
+    let tint: Color
+    let lineWidth: CGFloat
+    let symbol: String
+
+    var body: some View {
+        ZStack {
+            Circle().stroke(tint.opacity(0.25), lineWidth: lineWidth)
+            Circle().trim(from: 0, to: fraction)
+                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Image(systemName: symbol)
+                .font(.system(size: lineWidth > 3 ? 13 : 10, weight: .bold))
+                .foregroundStyle(tint)
+        }
+        .padding(lineWidth / 2)
+    }
+}
+
+/// The timer's pause, or its resume while paused.
+private struct NotchHomePauseButton: View {
+    @ObservedObject private var timer = NotchTimerService.shared
+
+    var body: some View {
+        let session = timer.session
+        Button { timer.pauseOrResume() } label: {
+            Image(systemName: session.isPaused ? "play.fill" : "pause.fill")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(NotchStyle.primary)
+                .frame(width: 32, height: 32)
+                .background(.black.opacity(0.25), in: Circle())
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 16))
+        .opacity(session.completed ? 0 : 1)
     }
 }
