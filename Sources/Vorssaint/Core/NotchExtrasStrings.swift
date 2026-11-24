@@ -13,6 +13,7 @@ struct NotchExtrasStrings {
         case preview, previewHint, fullScreenPlayer, playerHint
         case greetingMorning, greetingAfternoon, greetingEvening, upNext, freeToday
         case editHome, addWidget, clock, shortcuts, vitals, resize, remove, resetLayout, showsWhenRunning
+        case date, worldClock, aiSpend, editWidget, width, height, timeZone, nothingCopied, emptyNote
         case addPlaylist, playlistHint, library, lyricsTitle, searchSongs, playlists, connectSpotify, connectingSpotify, spotifySteps, clientID, copyAddress, openDashboard, disconnect, spotifyFailed
         case weather, weatherHint, weatherPlace, currentLocation, city, cityPlaceholder, locationDenied, fahrenheit
         case focus, on, off
@@ -57,6 +58,15 @@ struct NotchExtrasStrings {
         remove = text(.remove)
         resetLayout = text(.resetLayout)
         showsWhenRunning = text(.showsWhenRunning)
+        date = text(.date)
+        worldClock = text(.worldClock)
+        aiSpend = text(.aiSpend)
+        editWidget = text(.editWidget)
+        width = text(.width)
+        height = text(.height)
+        timeZone = text(.timeZone)
+        nothingCopied = text(.nothingCopied)
+        emptyNote = text(.emptyNote)
         addPlaylist = text(.addPlaylist)
         playlistHint = text(.playlistHint)
         library = text(.library)
@@ -134,6 +144,15 @@ struct NotchExtrasStrings {
     let remove: String
     let resetLayout: String
     let showsWhenRunning: String
+    let date: String
+    let worldClock: String
+    let aiSpend: String
+    let editWidget: String
+    let width: String
+    let height: String
+    let timeZone: String
+    let nothingCopied: String
+    let emptyNote: String
     let addPlaylist: String
     let playlistHint: String
     let library: String
@@ -185,6 +204,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Full Screen Player", .playerHint: "Click anywhere or press Esc to exit",
             .greetingMorning: "Good morning", .greetingAfternoon: "Good afternoon", .greetingEvening: "Good evening", .upNext: "Up next", .freeToday: "Nothing else today",
             .editHome: "Edit Home", .addWidget: "Add widget", .clock: "Clock", .shortcuts: "Shortcuts", .vitals: "Mac", .resize: "Resize", .remove: "Remove", .resetLayout: "Reset", .showsWhenRunning: "Shows while in use",
+            .date: "Date", .worldClock: "World Clock", .aiSpend: "AI Spend", .editWidget: "Edit Widget", .width: "Width", .height: "Height", .timeZone: "Time Zone", .nothingCopied: "Nothing copied yet", .emptyNote: "Empty note",
             .smallIsland: "Small",
             .liquidGlassHint: "The open island bends what lies behind it, like glass. Allow Screen Recording to see your windows through it.",
             .albumArt: "Album art",
@@ -227,6 +247,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Player em Tela Cheia", .playerHint: "Clique em qualquer lugar ou pressione Esc para sair",
             .greetingMorning: "Bom dia", .greetingAfternoon: "Boa tarde", .greetingEvening: "Boa noite", .upNext: "A seguir", .freeToday: "Nada mais hoje",
             .editHome: "Editar início", .addWidget: "Adicionar widget", .clock: "Relógio", .shortcuts: "Atalhos", .vitals: "Mac", .resize: "Redimensionar", .remove: "Remover", .resetLayout: "Redefinir", .showsWhenRunning: "Aparece quando em uso",
+            .date: "Data", .worldClock: "Relógio mundial", .aiSpend: "Gasto com IA", .editWidget: "Editar widget", .width: "Largura", .height: "Altura", .timeZone: "Fuso horário", .nothingCopied: "Nada copiado ainda", .emptyNote: "Nota vazia",
             .smallIsland: "Pequena",
             .liquidGlassHint: "A ilha aberta curva o que está atrás dela, como vidro. Permita a Gravação de Tela para ver suas janelas através dela.",
             .albumArt: "Capa do álbum",
@@ -269,6 +290,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Reproductor a pantalla completa", .playerHint: "Haz clic en cualquier parte o pulsa Esc para salir",
             .greetingMorning: "Buenos días", .greetingAfternoon: "Buenas tardes", .greetingEvening: "Buenas noches", .upNext: "A continuación", .freeToday: "Nada más por hoy",
             .editHome: "Editar inicio", .addWidget: "Añadir widget", .clock: "Reloj", .shortcuts: "Atajos", .vitals: "Mac", .resize: "Cambiar tamaño", .remove: "Eliminar", .resetLayout: "Restablecer", .showsWhenRunning: "Aparece mientras se usa",
+            .date: "Fecha", .worldClock: "Reloj mundial", .aiSpend: "Gasto en IA", .editWidget: "Editar widget", .width: "Ancho", .height: "Alto", .timeZone: "Zona horaria", .nothingCopied: "Aún no se ha copiado nada", .emptyNote: "Nota vacía",
             .smallIsland: "Pequeña",
             .liquidGlassHint: "La isla abierta curva lo que hay detrás, como el vidrio. Permite la grabación de pantalla para ver tus ventanas a través de ella.",
             .albumArt: "Portada del álbum",
@@ -311,6 +333,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Tam Ekran Oynatıcı", .playerHint: "Çıkmak için herhangi bir yere tıklayın veya Esc’ye basın",
             .greetingMorning: "Günaydın", .greetingAfternoon: "İyi günler", .greetingEvening: "İyi akşamlar", .upNext: "Sıradaki", .freeToday: "Bugün başka bir şey yok",
             .editHome: "Ana Sayfayı Düzenle", .addWidget: "Araç ekle", .clock: "Saat", .shortcuts: "Kısayollar", .vitals: "Mac", .resize: "Boyutlandır", .remove: "Kaldır", .resetLayout: "Sıfırla", .showsWhenRunning: "Kullanımdayken görünür",
+            .date: "Tarih", .worldClock: "Dünya Saati", .aiSpend: "Yapay Zekâ Harcaması", .editWidget: "Aracı Düzenle", .width: "Genişlik", .height: "Yükseklik", .timeZone: "Saat Dilimi", .nothingCopied: "Henüz bir şey kopyalanmadı", .emptyNote: "Boş not",
             .smallIsland: "Küçük",
             .liquidGlassHint: "Açık ada, arkasındakini cam gibi büker. Pencerelerinizi içinden görmek için Ekran Kaydı’na izin verin.",
             .albumArt: "Albüm kapağı",
@@ -353,6 +376,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Плеер во весь экран", .playerHint: "Нажмите в любом месте или Esc, чтобы выйти",
             .greetingMorning: "Доброе утро", .greetingAfternoon: "Добрый день", .greetingEvening: "Добрый вечер", .upNext: "Далее", .freeToday: "На сегодня всё",
             .editHome: "Изменить главную", .addWidget: "Добавить виджет", .clock: "Часы", .shortcuts: "Быстрые действия", .vitals: "Mac", .resize: "Изменить размер", .remove: "Удалить", .resetLayout: "Сбросить", .showsWhenRunning: "Показывается при использовании",
+            .date: "Дата", .worldClock: "Мировые часы", .aiSpend: "Расходы на ИИ", .editWidget: "Изменить виджет", .width: "Ширина", .height: "Высота", .timeZone: "Часовой пояс", .nothingCopied: "Пока ничего не скопировано", .emptyNote: "Пустая заметка",
             .smallIsland: "Маленький",
             .liquidGlassHint: "Открытый остров преломляет то, что за ним, как стекло. Разрешите запись экрана, чтобы видеть сквозь него свои окна.",
             .albumArt: "Обложка альбома",
@@ -395,6 +419,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Плеєр на весь екран", .playerHint: "Клацніть будь-де або натисніть Esc, щоб вийти",
             .greetingMorning: "Доброго ранку", .greetingAfternoon: "Доброго дня", .greetingEvening: "Доброго вечора", .upNext: "Далі", .freeToday: "На сьогодні все",
             .editHome: "Змінити головну", .addWidget: "Додати віджет", .clock: "Годинник", .shortcuts: "Швидкі дії", .vitals: "Mac", .resize: "Змінити розмір", .remove: "Вилучити", .resetLayout: "Скинути", .showsWhenRunning: "Показується під час використання",
+            .date: "Дата", .worldClock: "Світовий час", .aiSpend: "Витрати на ШІ", .editWidget: "Змінити віджет", .width: "Ширина", .height: "Висота", .timeZone: "Часовий пояс", .nothingCopied: "Поки нічого не скопійовано", .emptyNote: "Порожня нотатка",
             .smallIsland: "Маленький",
             .liquidGlassHint: "Відкритий острів заломлює те, що за ним, як скло. Дозвольте запис екрана, щоб бачити крізь нього свої вікна.",
             .albumArt: "Обкладинка альбому",
@@ -437,6 +462,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Prehrávač na celú obrazovku", .playerHint: "Kliknite kdekoľvek alebo stlačte Esc",
             .greetingMorning: "Dobré ráno", .greetingAfternoon: "Dobrý deň", .greetingEvening: "Dobrý večer", .upNext: "Ďalej", .freeToday: "Dnes už nič",
             .editHome: "Upraviť domov", .addWidget: "Pridať widget", .clock: "Hodiny", .shortcuts: "Skratky", .vitals: "Mac", .resize: "Zmeniť veľkosť", .remove: "Odstrániť", .resetLayout: "Obnoviť", .showsWhenRunning: "Zobrazí sa počas používania",
+            .date: "Dátum", .worldClock: "Svetový čas", .aiSpend: "Výdavky na AI", .editWidget: "Upraviť widget", .width: "Šírka", .height: "Výška", .timeZone: "Časové pásmo", .nothingCopied: "Zatiaľ nič neskopírované", .emptyNote: "Prázdna poznámka",
             .smallIsland: "Malý",
             .liquidGlassHint: "Otvorený ostrov láme to, čo je za ním, ako sklo. Povoľte nahrávanie obrazovky, aby ste cez neho videli svoje okná.",
             .albumArt: "Obal albumu",
@@ -479,6 +505,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Vollbild-Player", .playerHint: "Irgendwo klicken oder Esc drücken zum Beenden",
             .greetingMorning: "Guten Morgen", .greetingAfternoon: "Guten Tag", .greetingEvening: "Guten Abend", .upNext: "Als Nächstes", .freeToday: "Heute nichts mehr",
             .editHome: "Start bearbeiten", .addWidget: "Widget hinzufügen", .clock: "Uhr", .shortcuts: "Kurzbefehle", .vitals: "Mac", .resize: "Größe ändern", .remove: "Entfernen", .resetLayout: "Zurücksetzen", .showsWhenRunning: "Erscheint bei Verwendung",
+            .date: "Datum", .worldClock: "Weltuhr", .aiSpend: "KI-Ausgaben", .editWidget: "Widget bearbeiten", .width: "Breite", .height: "Höhe", .timeZone: "Zeitzone", .nothingCopied: "Noch nichts kopiert", .emptyNote: "Leere Notiz",
             .smallIsland: "Klein",
             .liquidGlassHint: "Die geöffnete Insel bricht, was hinter ihr liegt, wie Glas. Erlaube die Bildschirmaufnahme, um deine Fenster durch sie zu sehen.",
             .albumArt: "Albumcover",
@@ -521,6 +548,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Lecteur plein écran", .playerHint: "Cliquez n’importe où ou appuyez sur Échap pour quitter",
             .greetingMorning: "Bonjour", .greetingAfternoon: "Bon après-midi", .greetingEvening: "Bonsoir", .upNext: "À suivre", .freeToday: "Plus rien aujourd’hui",
             .editHome: "Modifier l’accueil", .addWidget: "Ajouter un widget", .clock: "Horloge", .shortcuts: "Raccourcis", .vitals: "Mac", .resize: "Redimensionner", .remove: "Supprimer", .resetLayout: "Réinitialiser", .showsWhenRunning: "S’affiche pendant l’utilisation",
+            .date: "Date", .worldClock: "Horloge mondiale", .aiSpend: "Dépenses IA", .editWidget: "Modifier le widget", .width: "Largeur", .height: "Hauteur", .timeZone: "Fuseau horaire", .nothingCopied: "Rien de copié pour l’instant", .emptyNote: "Note vide",
             .smallIsland: "Petite",
             .liquidGlassHint: "L’île ouverte courbe ce qui se trouve derrière elle, comme du verre. Autorisez l’enregistrement de l’écran pour voir vos fenêtres à travers.",
             .albumArt: "Pochette de l’album",
@@ -563,6 +591,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Player a tutto schermo", .playerHint: "Fai clic ovunque o premi Esc per uscire",
             .greetingMorning: "Buongiorno", .greetingAfternoon: "Buon pomeriggio", .greetingEvening: "Buonasera", .upNext: "Prossimo", .freeToday: "Nient’altro per oggi",
             .editHome: "Modifica Home", .addWidget: "Aggiungi widget", .clock: "Orologio", .shortcuts: "Scorciatoie", .vitals: "Mac", .resize: "Ridimensiona", .remove: "Rimuovi", .resetLayout: "Ripristina", .showsWhenRunning: "Appare durante l’uso",
+            .date: "Data", .worldClock: "Orologio mondiale", .aiSpend: "Spesa IA", .editWidget: "Modifica widget", .width: "Larghezza", .height: "Altezza", .timeZone: "Fuso orario", .nothingCopied: "Ancora nulla di copiato", .emptyNote: "Nota vuota",
             .smallIsland: "Piccola",
             .liquidGlassHint: "L’isola aperta curva ciò che c’è dietro, come il vetro. Consenti la registrazione dello schermo per vedere le tue finestre attraverso di essa.",
             .albumArt: "Copertina dell’album",
@@ -605,6 +634,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "フルスクリーンプレーヤー", .playerHint: "どこかをクリックするかEscキーで終了",
             .greetingMorning: "おはようございます", .greetingAfternoon: "こんにちは", .greetingEvening: "こんばんは", .upNext: "次の予定", .freeToday: "今日の予定はこれで終わり",
             .editHome: "ホームを編集", .addWidget: "ウィジェットを追加", .clock: "時計", .shortcuts: "ショートカット", .vitals: "Mac", .resize: "サイズ変更", .remove: "削除", .resetLayout: "リセット", .showsWhenRunning: "使用中に表示",
+            .date: "日付", .worldClock: "世界時計", .aiSpend: "AI の利用額", .editWidget: "ウィジェットを編集", .width: "幅", .height: "高さ", .timeZone: "時間帯", .nothingCopied: "まだ何もコピーされていません", .emptyNote: "空のメモ",
             .smallIsland: "小",
             .liquidGlassHint: "開いたアイランドが背後をガラスのように屈折させます。ウインドウを透かして見るには画面収録を許可してください。",
             .albumArt: "アルバムアートワーク",
@@ -647,6 +677,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "전체 화면 플레이어", .playerHint: "아무 곳이나 클릭하거나 Esc를 눌러 종료",
             .greetingMorning: "좋은 아침이에요", .greetingAfternoon: "좋은 오후예요", .greetingEvening: "좋은 저녁이에요", .upNext: "다음 일정", .freeToday: "오늘 남은 일정 없음",
             .editHome: "홈 편집", .addWidget: "위젯 추가", .clock: "시계", .shortcuts: "단축키", .vitals: "Mac", .resize: "크기 조절", .remove: "제거", .resetLayout: "재설정", .showsWhenRunning: "사용 중에 표시",
+            .date: "날짜", .worldClock: "세계 시계", .aiSpend: "AI 사용액", .editWidget: "위젯 편집", .width: "너비", .height: "높이", .timeZone: "시간대", .nothingCopied: "아직 복사한 항목 없음", .emptyNote: "빈 메모",
             .smallIsland: "작게",
             .liquidGlassHint: "열린 아일랜드가 뒤에 있는 것을 유리처럼 굴절시킵니다. 윈도우가 비쳐 보이게 하려면 화면 기록을 허용하십시오.",
             .albumArt: "앨범 아트",
@@ -689,6 +720,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "全屏播放器", .playerHint: "点按任意位置或按 Esc 键退出",
             .greetingMorning: "早上好", .greetingAfternoon: "下午好", .greetingEvening: "晚上好", .upNext: "接下来", .freeToday: "今天没有其他日程",
             .editHome: "编辑主页", .addWidget: "添加小组件", .clock: "时钟", .shortcuts: "快捷操作", .vitals: "Mac", .resize: "调整大小", .remove: "移除", .resetLayout: "还原", .showsWhenRunning: "使用时显示",
+            .date: "日期", .worldClock: "世界时钟", .aiSpend: "AI 花费", .editWidget: "编辑小组件", .width: "宽度", .height: "高度", .timeZone: "时区", .nothingCopied: "尚未拷贝任何内容", .emptyNote: "空白备忘录",
             .smallIsland: "小",
             .liquidGlassHint: "展开的灵动岛会像玻璃一样折射其后的内容。允许“录屏”即可透过它看到你的窗口。",
             .albumArt: "专辑插图",
@@ -731,6 +763,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任意位置或按 Esc 鍵離開",
             .greetingMorning: "早安", .greetingAfternoon: "午安", .greetingEvening: "晚上好", .upNext: "接下來", .freeToday: "今天沒有其他行程",
             .editHome: "編輯主畫面", .addWidget: "加入小工具", .clock: "時鐘", .shortcuts: "快速操作", .vitals: "Mac", .resize: "調整大小", .remove: "移除", .resetLayout: "重置", .showsWhenRunning: "使用時顯示",
+            .date: "日期", .worldClock: "世界時鐘", .aiSpend: "AI 花費", .editWidget: "編輯小工具", .width: "寬度", .height: "高度", .timeZone: "時區", .nothingCopied: "尚未拷貝任何內容", .emptyNote: "空白備忘錄",
             .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄製」即可透過它看到你的視窗。",
             .albumArt: "專輯插圖",
@@ -773,6 +806,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任何位置或按 Esc 鍵離開",
             .greetingMorning: "早晨", .greetingAfternoon: "午安", .greetingEvening: "晚上好", .upNext: "接下來", .freeToday: "今日沒有其他行程",
             .editHome: "編輯主畫面", .addWidget: "加入小工具", .clock: "時鐘", .shortcuts: "快速操作", .vitals: "Mac", .resize: "調整大小", .remove: "移除", .resetLayout: "重置", .showsWhenRunning: "使用時顯示",
+            .date: "日期", .worldClock: "世界時鐘", .aiSpend: "AI 花費", .editWidget: "編輯小工具", .width: "寬度", .height: "高度", .timeZone: "時區", .nothingCopied: "尚未拷貝任何內容", .emptyNote: "空白備忘錄",
             .smallIsland: "小",
             .liquidGlassHint: "展開的動態島會像玻璃一樣折射後方的內容。允許「螢幕錄影」即可透過它看到你的視窗。",
             .albumArt: "專輯插圖",
