@@ -353,6 +353,7 @@ struct NotchLockSceneView: View {
                                     artHeavy: state.artHeavy, phase: phase,
                                     animation: LockMotion.background(from, phase), size: size)
         let showsMusic = state.showsMusic && music.playback != nil
+        let aspect = LockLayout.aspect(of: state.artwork ?? music.artwork)
 
         ZStack(alignment: .topLeading) {
             // Over the wallpaper only the clock's part is covered, so the
@@ -379,22 +380,23 @@ struct NotchLockSceneView: View {
                         .transition(.lockElement(from: from, to: phase))
                 }
                 if phase == .art || phase == .lyrics {
-                    LockCompactArtPlayer(phase: phase, width: width, height: height, backdrop: backdrop)
+                    LockCompactArtPlayer(phase: phase, width: width, height: height, aspect: aspect, backdrop: backdrop)
                         .transition(.lockElement(from: from, to: phase))
                 }
                 if phase == .lyrics, !state.showsLibrary, let lines = lyrics.lyrics?.lines, !lines.isEmpty {
-                    LockLyricsColumn(lines: lines, offset: lyrics.offset, width: width, height: height)
+                    LockLyricsColumn(lines: lines, offset: lyrics.offset, width: width, height: height, aspect: aspect)
                         .transition(.lyricsColumn)
                 }
             }
             if state.isPlayer {
                 if state.showsLibrary, phase == .lyrics {
-                    let art = LockLayout.artFrame(phase: .lyrics, width: width, height: height)
-                    let panelWidth = min(460, width * 0.36)
+                    let art = LockLayout.artFrame(phase: .lyrics, width: width, height: height, aspect: aspect)
+                    let panelX = LockLayout.columnX(width: width, art: art)
+                    let panelWidth = max(280, min(460, width * 0.36, width - panelX - 48))
                     let panelHeight = min(height * 0.62, art.height + 28 + 113)
                     NotchSpotifyLibraryPanel(backdrop: backdrop, screenSize: size)
                         .frame(width: panelWidth, height: panelHeight)
-                        .position(x: width * 0.47 + panelWidth / 2, y: art.minY + panelHeight / 2)
+                        .position(x: panelX + panelWidth / 2, y: art.minY + panelHeight / 2)
                         .transition(.lyricsColumn)
                 }
                 LockLibraryButton(state: state)
@@ -430,7 +432,8 @@ struct NotchLockSceneView: View {
     /// Under the player, wherever the cover's layout puts it.
     private func libraryButtonX(width: CGFloat, height: CGFloat) -> CGFloat {
         let phase = state.phase == .wallpaper || state.phase == .fullArt ? LockPhase.art : state.phase
-        return LockLayout.artFrame(phase: phase, width: width, height: height).midX
+        return LockLayout.artFrame(phase: phase, width: width, height: height,
+                                   aspect: LockLayout.aspect(of: state.artwork ?? music.artwork)).midX
     }
 
     private func libraryButtonY(width: CGFloat, height: CGFloat) -> CGFloat {
@@ -537,16 +540,31 @@ enum LockClockParts {
 // MARK: - The cover
 
 private enum LockLayout {
-    static func artFrame(phase: LockPhase, width: CGFloat, height: CGFloat) -> CGRect {
+    /// A cover's shape: a wide one, as a video's, keeps it up to 16:9; any
+    /// other is cropped square.
+    static func aspect(of image: NSImage?) -> CGFloat {
+        guard let size = image?.size, size.width > 0, size.height > 0 else { return 1 }
+        return min(16.0 / 9, max(1, size.width / size.height))
+    }
+
+    /// The cover's place: its height from the screen, its width from its shape.
+    static func artFrame(phase: LockPhase, width: CGFloat, height: CGFloat, aspect: CGFloat = 1) -> CGRect {
         switch phase {
         case .lyrics:
             let side = min(height * 0.34, width * 0.24).rounded()
-            return CGRect(x: width * 0.3 - side / 2, y: height * 0.3, width: side, height: side)
+            let wide = (side * aspect).rounded()
+            // Centred where a square one is, clear of the screen's edge.
+            let midX = max(width * 0.3, 48 + wide / 2)
+            return CGRect(x: midX - wide / 2, y: height * 0.3, width: wide, height: side)
         default:
             let side = (height * 0.424).rounded()
-            return CGRect(x: (width - side) / 2, y: height * 0.29, width: side, height: side)
+            let wide = min((side * aspect).rounded(), width - 160)
+            return CGRect(x: (width - wide) / 2, y: height * 0.29, width: wide, height: side)
         }
     }
+
+    /// Where the lyrics or the library begin: right of the cover, however wide it is.
+    static func columnX(width: CGFloat, art: CGRect) -> CGFloat { max(width * 0.47, art.maxX + 44) }
 }
 
 private struct LockArtCard: View {
@@ -558,7 +576,7 @@ private struct LockArtCard: View {
     @ObservedObject private var music = NotchMusicService.shared
 
     var body: some View {
-        let frame = LockLayout.artFrame(phase: phase, width: width, height: height)
+        let frame = LockLayout.artFrame(phase: phase, width: width, height: height, aspect: LockLayout.aspect(of: artwork))
         let shown = phase == .art || phase == .lyrics
         LockBigArtwork(image: artwork, radius: frame.width * 0.026)
             .id(music.playback?.track.title ?? "")
@@ -587,6 +605,8 @@ private struct LockBigArtwork: View {
                 Image(systemName: "music.note").font(.system(size: 80, weight: .semibold)).foregroundStyle(.white.opacity(0.4))
             }
         }
+        // Cropped to its place: filling it, the cover never reaches past it.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .shadow(color: .black.opacity(0.28), radius: 26, y: 12)
     }
@@ -621,11 +641,12 @@ private struct LockCompactArtPlayer: View {
     let phase: LockPhase
     let width: CGFloat
     let height: CGFloat
+    var aspect: CGFloat = 1
     let backdrop: LockBackdrop
 
     var body: some View {
-        let art = LockLayout.artFrame(phase: phase, width: width, height: height)
-        let playerWidth = phase == .lyrics ? max(236, (art.width * 0.78).rounded()) : 274
+        let art = LockLayout.artFrame(phase: phase, width: width, height: height, aspect: aspect)
+        let playerWidth = phase == .lyrics ? max(236, (art.height * 0.78).rounded()) : 274
         let playerHeight: CGFloat = 113
         ZStack {
             LiquidGlassPanel(style: GlassStyle(cornerRadius: 24, height: 113), space: lockSpace,
@@ -930,12 +951,14 @@ private struct LockLyricsColumn: View {
     let offset: Double
     let width: CGFloat
     let height: CGFloat
+    var aspect: CGFloat = 1
     @StateObject private var clock = LyricsClock()
     @State private var heights: [Int: CGFloat] = [:]
 
     var body: some View {
-        let art = LockLayout.artFrame(phase: .lyrics, width: width, height: height)
-        let columnWidth = width * 0.34
+        let art = LockLayout.artFrame(phase: .lyrics, width: width, height: height, aspect: aspect)
+        let columnX = LockLayout.columnX(width: width, art: art)
+        let columnWidth = max(240, min(width * 0.34, width - columnX - 48))
         let columnHeight = min(height * 0.5, height * 0.92 - art.midY + height * 0.25)
         let fontSize = (height * 0.026).rounded()
         let spacing = fontSize * 0.78
@@ -961,7 +984,7 @@ private struct LockLyricsColumn: View {
         .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2),
                                      .init(color: .black, location: 0.74), .init(color: .clear, location: 1)],
                              startPoint: .top, endPoint: .bottom))
-        .position(x: width * 0.47 + columnWidth / 2, y: art.midY + height * 0.02)
+        .position(x: columnX + columnWidth / 2, y: art.midY + height * 0.02)
         .allowsHitTesting(false)
         .onAppear { clock.start(lines: lines, offset: offset) }
         .onDisappear { clock.stop() }

@@ -5,85 +5,439 @@ import Darwin
 import EventKit
 import SwiftUI
 
-/// The island's home. Always there: a sky that follows the time of day with
-/// a greeting, the clock, the weather and the battery, and what is up next in
-/// the calendar. Between them, only what is in use: the most important thing
-/// running large, the song first, and the rest as tiles beside each other.
-/// The pages are the island's own row of icons above, so the home repeats none.
+/// The island's home: the widgets the person chose, in their order, each the
+/// home's whole width or half of it, two halves sharing a row. Widgets for
+/// what can run, the song, the agents, a timer, a download, show only while
+/// it does. Edit mode shows every widget placed: drag one to move it, and
+/// change its size, take it away or add one that is not there. The island
+/// grows to fit, so a bigger home is a matter of adding to it. The pages are
+/// the island's own row of icons above, so the home repeats none.
 struct NotchHomeView: View {
     @ObservedObject var service: NotchService
+    @ObservedObject private var layout = NotchHomeLayout.shared
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var downloads = NotchDownloadService.shared
+    @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let spacing: CGFloat = 8
+    /// Where each widget sits, for dragging, in the home's own space.
+    @State private var frames: [NotchHomeWidget: CGRect] = [:]
+    @State private var dragging: NotchHomeWidget?
+    @State private var dragPoint: CGPoint = .zero
+    @State private var grab: CGSize = .zero
+    /// The widget a drag last traded places with, until it leaves it, so the
+    /// two never swap back and forth under a still pointer.
+    @State private var lastSwap: NotchHomeWidget?
 
-    /// What runs now, in the order it earns the large card.
-    enum Live: Hashable { case music, agents, timer, downloads }
+    private static let spacing: CGFloat = 8
+    private static let space = "notch.home"
 
     var body: some View {
-        let running = Set(service.compactActivities)
-        let live = Self.live(running: running, music: music.playback, agents: !usage.snapshot.live.isEmpty,
+        let live = Self.live(running: Set(service.compactActivities), music: music.playback,
+                             agents: !usage.snapshot.live.isEmpty,
                              downloading: downloads.items.contains { $0.active && !$0.completed })
-        // Two things running each get a card; past that, the rest are tiles.
-        let cards = live.count == 2 ? live : Array(live.prefix(1))
-        let tiles = live.count > 2 ? Array(live.dropFirst().prefix(3)) : []
+        let shown = layout.items.filter { item in
+            offers(item.widget) && (layout.editing || !item.widget.isLive || live.contains(item.widget))
+        }
+        let rows = NotchHomeLayout.rows(shown)
         VStack(spacing: Self.spacing) {
-            NotchHomeSky()
-            ForEach(Array(cards.enumerated()), id: \.element) { index, card in
-                spotlightView(card)
-                    .frame(height: index == 0 ? 60 : 52)
-                    .transition(.blurReplace)
-            }
-            if !tiles.isEmpty {
+            ForEach(rows, id: \.self) { row in
                 HStack(spacing: Self.spacing) {
-                    ForEach(tiles, id: \.self) { tile($0).transition(.blurReplace) }
+                    ForEach(row) { item in
+                        // A half alone in its row spans it, unless edit mode shows its size.
+                        let wide = item.wide || (row.count == 1 && !layout.editing)
+                        cell(item, wide: wide, live: live)
+                    }
+                    if layout.editing, row.count == 1, !row[0].wide {
+                        Color.clear.frame(maxWidth: .infinity)
+                    }
                 }
-                .frame(height: 46)
+                .frame(height: row.map { $0.widget.height(wide: $0.wide || (row.count == 1 && !layout.editing)) }.max() ?? 0)
             }
-            // The room one running thing leaves goes to things to start; with
-            // nothing running, a look at the Mac and the day's agents too.
-            if live.count <= 1 {
-                NotchHomeQuickStart(service: service)
+            if layout.editing {
+                NotchHomeEditTray(service: service)
                     .transition(.blurReplace)
-            }
-            if live.isEmpty {
-                NotchHomeVitalsRow(service: service)
-                    .transition(.blurReplace)
-            }
-            if service.hubModules.contains(.calendar) {
-                NotchHomeUpNext(service: service)
             }
         }
-        .animation(reduceMotion ? nil : NotchStyle.Motion.layout, value: live)
+        .coordinateSpace(name: Self.space)
+        .animation(reduceMotion ? nil : NotchStyle.Motion.layout, value: shown)
+        .animation(reduceMotion ? nil : NotchStyle.Motion.layout, value: layout.editing)
+        .contextMenu {
+            Button(layout.editing ? FeatureStrings.notchExtras(l10n.language).done
+                   : FeatureStrings.notchExtras(l10n.language).editHome) { layout.editing.toggle() }
+        }
+        // Leaving the home ends editing, as closing a sheet would.
+        .onDisappear { layout.editing = false }
     }
 
-    static func live(running: Set<NotchCompactActivity>, music: NotchPlayback?, agents: Bool, downloading: Bool) -> [Live] {
-        var live: [Live] = []
-        if let music, running.contains(.music) || music.isPlaying { live.append(.music) }
-        if running.contains(.agents), agents { live.append(.agents) }
-        if running.contains(.timer) { live.append(.timer) }
-        if running.contains(.downloads), downloading { live.append(.downloads) }
+    static func live(running: Set<NotchCompactActivity>, music: NotchPlayback?, agents: Bool,
+                     downloading: Bool) -> Set<NotchHomeWidget> {
+        var live = Set<NotchHomeWidget>()
+        if let music, running.contains(.music) || music.isPlaying { live.insert(.music) }
+        if running.contains(.agents), agents { live.insert(.agents) }
+        if running.contains(.timer) { live.insert(.timer) }
+        if running.contains(.downloads), downloading { live.insert(.downloads) }
         return live
     }
 
-    @ViewBuilder private func spotlightView(_ live: Live) -> some View {
-        switch live {
-        case .music: NotchHomeMusicCard(service: service)
-        case .agents: NotchHomeAgentsCard(service: service)
-        case .timer: NotchHomeTimerCard(service: service)
-        case .downloads: NotchHomeDownloadCard(service: service)
+    /// Whether the island can show this widget: its page is in the island.
+    private func offers(_ widget: NotchHomeWidget) -> Bool {
+        widget.module.map(service.hubModules.contains) ?? true
+    }
+
+    @ViewBuilder private func cell(_ item: NotchHomeItem, wide: Bool, live: Set<NotchHomeWidget>) -> some View {
+        let widget = item.widget
+        let lifted = dragging == widget
+        Group {
+            if !widget.isLive || live.contains(widget) {
+                content(widget, wide: wide)
+            } else {
+                NotchHomePlaceholder(widget: widget)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(!layout.editing)
+        .overlay {
+            if layout.editing {
+                NotchHomeEditChrome(item: item, lifted: lifted)
+            }
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { frames[widget] = $0 }
+        .scaleEffect(lifted ? 1.03 : 1)
+        .shadow(color: .black.opacity(lifted ? 0.35 : 0), radius: lifted ? 10 : 0, y: lifted ? 4 : 0)
+        .offset(lifted ? liftOffset(widget) : .zero)
+        .zIndex(lifted ? 1 : 0)
+        .gesture(drag(widget), including: layout.editing ? .all : .subviews)
+    }
+
+    @ViewBuilder private func content(_ widget: NotchHomeWidget, wide: Bool) -> some View {
+        switch widget {
+        case .clock: NotchHomeSky(compact: !wide)
+        case .music: NotchHomeMusicCard(service: service, compact: !wide)
+        case .agents:
+            if wide { NotchHomeAgentsCard(service: service) } else { NotchHomeAgentsTile(service: service) }
+        case .timer:
+            if wide { NotchHomeTimerCard(service: service) } else { NotchHomeTimerTile(service: service) }
+        case .downloads:
+            if wide { NotchHomeDownloadCard(service: service) } else { NotchHomeDownloadTile(service: service) }
+        case .upNext: NotchHomeUpNext(service: service, compact: !wide)
+        case .shortcuts: NotchHomeQuickStart(service: service, limit: wide ? 4 : 2)
+        case .vitals: NotchHomeVitalsRow(service: service, compact: !wide)
         }
     }
 
-    @ViewBuilder private func tile(_ live: Live) -> some View {
-        switch live {
-        case .music: EmptyView()
-        case .agents: NotchHomeAgentsTile(service: service)
-        case .timer: NotchHomeTimerTile(service: service)
-        case .downloads: NotchHomeDownloadTile(service: service)
+    /// The lifted widget follows the pointer from where it was grabbed.
+    private func liftOffset(_ widget: NotchHomeWidget) -> CGSize {
+        guard let frame = frames[widget] else { return .zero }
+        return CGSize(width: dragPoint.x - grab.width - frame.minX, height: dragPoint.y - grab.height - frame.minY)
+    }
+
+    private func drag(_ widget: NotchHomeWidget) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.space))
+            .onChanged { value in
+                if dragging != widget, let frame = frames[widget] {
+                    dragging = widget
+                    grab = CGSize(width: value.startLocation.x - frame.minX, height: value.startLocation.y - frame.minY)
+                }
+                dragPoint = value.location
+                let target = frames.first { $0.key != widget && $0.value.contains(value.location) }?.key
+                guard let target else { lastSwap = nil; return }
+                guard target != lastSwap else { return }
+                lastSwap = target
+                withAnimation(reduceMotion ? nil : NotchStyle.Motion.layout) { layout.move(widget, to: target) }
+            }
+            .onEnded { _ in
+                withAnimation(reduceMotion ? nil : NotchStyle.Motion.layout) { dragging = nil }
+                lastSwap = nil
+                layout.save()
+            }
+    }
+}
+
+// MARK: - The layout
+
+/// A widget the home can hold.
+enum NotchHomeWidget: String, Codable, CaseIterable, Identifiable {
+    case clock, music, agents, timer, downloads, upNext, shortcuts, vitals
+    var id: String { rawValue }
+
+    /// Shown only while what it follows runs.
+    var isLive: Bool { self == .music || self == .agents || self == .timer || self == .downloads }
+
+    /// The island page it belongs to; the widget is offered only with it.
+    var module: NotchModule? {
+        switch self {
+        case .music: return .music
+        case .agents: return .agents
+        case .timer: return .timer
+        case .downloads: return .downloads
+        case .upNext: return .calendar
+        case .clock, .shortcuts, .vitals: return nil
         }
+    }
+
+    var symbol: String {
+        switch self {
+        case .clock: return "clock"
+        case .music: return "music.note"
+        case .agents: return "sparkles"
+        case .timer: return "timer"
+        case .downloads: return "arrow.down.circle"
+        case .upNext: return "calendar"
+        case .shortcuts: return "square.grid.2x2"
+        case .vitals: return "gauge.with.dots.needle.33percent"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .clock: return .blue
+        case .music: return NotchModule.music.tint
+        case .agents: return .orange
+        case .timer: return .orange
+        case .downloads: return .blue
+        case .upNext: return .red
+        case .shortcuts: return .purple
+        case .vitals: return .green
+        }
+    }
+
+    func title(_ language: AppLanguage) -> String {
+        let extras = FeatureStrings.notchExtras(language)
+        switch self {
+        case .clock: return extras.clock
+        case .upNext: return extras.upNext
+        case .shortcuts: return extras.shortcuts
+        case .vitals: return extras.vitals
+        case .music, .agents, .timer, .downloads: return module?.title(language) ?? rawValue
+        }
+    }
+
+    /// Its row's height, at the home's whole width or at half.
+    func height(wide: Bool) -> CGFloat {
+        switch self {
+        case .clock: return 56
+        case .music: return 60
+        case .agents, .timer, .downloads: return wide ? 58 : 50
+        case .upNext: return wide ? 36 : 46
+        case .shortcuts: return 50
+        case .vitals: return 44
+        }
+    }
+}
+
+struct NotchHomeItem: Codable, Equatable, Hashable, Identifiable {
+    var widget: NotchHomeWidget
+    var wide: Bool
+    var id: NotchHomeWidget { widget }
+}
+
+/// The home's widgets in the order and sizes chosen, kept in the settings.
+final class NotchHomeLayout: ObservableObject {
+    static let shared = NotchHomeLayout()
+
+    static let standard: [NotchHomeItem] = [
+        NotchHomeItem(widget: .clock, wide: true), NotchHomeItem(widget: .music, wide: true),
+        NotchHomeItem(widget: .agents, wide: true), NotchHomeItem(widget: .timer, wide: false),
+        NotchHomeItem(widget: .downloads, wide: false), NotchHomeItem(widget: .shortcuts, wide: true),
+        NotchHomeItem(widget: .vitals, wide: true), NotchHomeItem(widget: .upNext, wide: true),
+    ]
+
+    @Published private(set) var items: [NotchHomeItem]
+    @Published var editing = false
+
+    private init() { items = Self.stored() }
+
+    /// The saved layout, each widget once, or the standard one.
+    static func stored(in defaults: UserDefaults = .standard) -> [NotchHomeItem] {
+        guard let data = defaults.data(forKey: DefaultsKey.notchHomeLayout), !data.isEmpty,
+              let saved = try? JSONDecoder().decode([NotchHomeItem].self, from: data) else { return standard }
+        var seen = Set<NotchHomeWidget>()
+        return saved.filter { seen.insert($0.widget).inserted }
+    }
+
+    func save() {
+        guard let data = try? JSONEncoder().encode(items) else { return }
+        UserDefaults.standard.set(data, forKey: DefaultsKey.notchHomeLayout)
+    }
+
+    /// The rows the widgets fill: a whole-width one alone, halves in pairs.
+    static func rows(_ items: [NotchHomeItem]) -> [[NotchHomeItem]] {
+        var rows: [[NotchHomeItem]] = []
+        var index = 0
+        while index < items.count {
+            let item = items[index]
+            if !item.wide, index + 1 < items.count, !items[index + 1].wide {
+                rows.append([item, items[index + 1]])
+                index += 2
+            } else {
+                rows.append([item])
+                index += 1
+            }
+        }
+        return rows
+    }
+
+    /// The widgets not on the home, to add.
+    var missing: [NotchHomeWidget] { NotchHomeWidget.allCases.filter { widget in !items.contains { $0.widget == widget } } }
+
+    func move(_ widget: NotchHomeWidget, to target: NotchHomeWidget) {
+        guard let from = items.firstIndex(where: { $0.widget == widget }),
+              let to = items.firstIndex(where: { $0.widget == target }), from != to else { return }
+        items.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+    }
+
+    func toggleSize(_ widget: NotchHomeWidget) {
+        guard let index = items.firstIndex(where: { $0.widget == widget }) else { return }
+        items[index].wide.toggle()
+        save()
+    }
+
+    func remove(_ widget: NotchHomeWidget) {
+        items.removeAll { $0.widget == widget }
+        save()
+    }
+
+    func add(_ widget: NotchHomeWidget) {
+        guard !items.contains(where: { $0.widget == widget }) else { return }
+        items.append(NotchHomeItem(widget: widget, wide: true))
+        save()
+    }
+
+    func reset() {
+        items = Self.standard
+        save()
+    }
+}
+
+// MARK: - Editing
+
+/// The home's top bar: into editing its widgets, and out again.
+struct NotchHomeEditButton: View {
+    @ObservedObject private var layout = NotchHomeLayout.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let text = FeatureStrings.notchExtras(l10n.language)
+        NotchIconButton(symbol: layout.editing ? "checkmark" : "pencil", title: layout.editing ? text.done : text.editHome) {
+            layout.editing.toggle()
+        }
+    }
+}
+
+/// Over each widget while editing: a dashed edge, its size and its removal.
+private struct NotchHomeEditChrome: View {
+    let item: NotchHomeItem
+    let lifted: Bool
+    @ObservedObject private var layout = NotchHomeLayout.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let text = FeatureStrings.notchExtras(l10n.language)
+        // The buttons sit on the corners, clear of what the widget shows.
+        RoundedRectangle(cornerRadius: 15, style: .continuous)
+            .strokeBorder(.white.opacity(lifted ? 0.7 : 0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            .contentShape(Rectangle())
+            .overlay(alignment: .topLeading) {
+                button("minus", title: text.remove) { layout.remove(item.widget) }
+                    .offset(x: -6, y: -6)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                button(item.wide ? "rectangle.split.2x1" : "rectangle", title: text.resize) { layout.toggleSize(item.widget) }
+                    .offset(x: 6, y: 6)
+            }
+            .help(item.widget.title(l10n.language))
+    }
+
+    private func button(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(NotchStyle.primary)
+                .frame(width: 20, height: 20)
+                .background(.black.opacity(0.65), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
+        }
+        .buttonStyle(NotchButtonStyle(cornerRadius: 10))
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
+/// A widget for something not running now, while editing: its mark, its
+/// name and that it shows while in use.
+private struct NotchHomePlaceholder: View {
+    let widget: NotchHomeWidget
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: widget.symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(widget.tint)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(widget.title(l10n.language))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(NotchStyle.primary)
+                Text(FeatureStrings.notchExtras(l10n.language).showsWhenRunning)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(NotchStyle.tertiary)
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(widget.tint.opacity(0.1))
+        .notchPlatter(cornerRadius: 14)
+    }
+}
+
+/// Under the widgets while editing: those not on the home, to add, and the
+/// way back to the standard home or out of editing.
+private struct NotchHomeEditTray: View {
+    let service: NotchService
+    @ObservedObject private var layout = NotchHomeLayout.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let text = FeatureStrings.notchExtras(l10n.language)
+        let missing = layout.missing.filter { widget in widget.module.map(service.hubModules.contains) ?? true }
+        VStack(alignment: .leading, spacing: 7) {
+            if !missing.isEmpty {
+                Text(text.addWidget)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(NotchStyle.tertiary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(missing) { widget in
+                            Button { layout.add(widget) } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "plus").font(.system(size: 9, weight: .bold))
+                                    Image(systemName: widget.symbol).foregroundStyle(widget.tint)
+                                    Text(widget.title(l10n.language))
+                                }
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(NotchStyle.primary)
+                                .padding(.horizontal, 10)
+                                .frame(height: 26)
+                                .background(NotchStyle.control, in: Capsule())
+                            }
+                            .buttonStyle(NotchButtonStyle(cornerRadius: 13))
+                        }
+                    }
+                }
+            }
+            HStack {
+                NotchPillButton(title: text.resetLayout) { layout.reset() }
+                Spacer(minLength: 0)
+                NotchPillButton(title: text.done, prominent: true) { layout.editing = false }
+            }
+        }
+        .padding(10)
+        .notchPlatter(cornerRadius: 14)
     }
 }
 
@@ -92,6 +446,8 @@ struct NotchHomeView: View {
 /// The time of day as a sky: dawn, day, dusk or night, behind a greeting, the
 /// clock and the day, with the weather and the battery at the end.
 private struct NotchHomeSky: View {
+    /// Half the home's width: the clock and the day stacked, the battery beside.
+    var compact = false
     @ObservedObject private var l10n = L10n.shared
     @ObservedObject private var weather = NotchWeatherService.shared
     @ObservedObject private var focus = NotchFocusService.shared
@@ -114,6 +470,22 @@ private struct NotchHomeSky: View {
             let text = FeatureStrings.notchExtras(l10n.language)
             let hour = Calendar.current.component(.hour, from: context.date)
             HStack(spacing: 10) {
+                if compact {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(context.date.formatted(.dateTime.hour().minute().locale(locale)))
+                            .font(.system(size: 22, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                            .foregroundStyle(NotchStyle.primary)
+                        Text(context.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().locale(locale)))
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    Spacer(minLength: 2)
+                    if let battery { NotchHomeBatteryRing(reading: battery) }
+                } else {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(hour >= 5 && hour < 12 ? text.greetingMorning : hour >= 12 && hour < 17 ? text.greetingAfternoon
                          : text.greetingEvening)
@@ -154,8 +526,9 @@ private struct NotchHomeSky: View {
                     .accessibilityElement(children: .combine)
                 }
                 if let battery { NotchHomeBatteryRing(reading: battery) }
+                }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, compact ? 10 : 12)
             .frame(height: 56)
             .background { NotchHomeSkyBackdrop(phase: Self.phase(hour: hour)) }
             .notchPlatter(cornerRadius: 16)
@@ -240,6 +613,8 @@ private struct NotchHomeBatteryRing: View {
 /// starts or how long it has left; once the day is done, that it is.
 private struct NotchHomeUpNext: View {
     let service: NotchService
+    /// Half the home's width: when it starts goes under its title.
+    var compact = false
     @ObservedObject private var calendar = NotchCalendarService.shared
     @ObservedObject private var l10n = L10n.shared
 
@@ -258,7 +633,7 @@ private struct NotchHomeUpNext: View {
                             let ongoing = next.start <= now
                             RoundedRectangle(cornerRadius: 1.5, style: .continuous)
                                 .fill(next.color.color)
-                                .frame(width: 3, height: 22)
+                                .frame(width: 3, height: compact ? 32 : 22)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(text.upNext)
                                     .font(.system(size: 10, weight: .semibold))
@@ -266,25 +641,11 @@ private struct NotchHomeUpNext: View {
                                 Text(NotchCalendarStrip.displayTitle(next, untitled: FeatureStrings.notchCalendar(l10n.language).untitled))
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(NotchStyle.primary)
+                                if compact { when(next, ongoing: ongoing, now: now) }
                             }
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            Group {
-                                if ongoing {
-                                    HStack(spacing: 4) {
-                                        Circle().fill(next.color.color).frame(width: 5, height: 5)
-                                        Text(next.end, style: .relative)
-                                    }
-                                } else if next.start.timeIntervalSince(now) < 3600 {
-                                    Text(next.start, style: .relative)
-                                } else {
-                                    Text(next.start, style: .time)
-                                }
-                            }
-                            .font(.system(size: 11, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(NotchStyle.secondary)
-                            .lineLimit(1)
+                            if !compact { when(next, ongoing: ongoing, now: now) }
                         } else {
                             Image(systemName: "checkmark.circle.fill")
                                 .font(.system(size: 13))
@@ -296,13 +657,33 @@ private struct NotchHomeUpNext: View {
                         }
                     }
                     .padding(.horizontal, 11)
-                    .frame(height: 36)
+                    .frame(height: compact ? 46 : 36)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .notchPlatter(cornerRadius: 12)
             }
         }
+    }
+
+    /// When the event starts, or how long it has left once it has.
+    private func when(_ next: NotchCalendarEvent, ongoing: Bool, now: Date) -> some View {
+        Group {
+            if ongoing {
+                HStack(spacing: 4) {
+                    Circle().fill(next.color.color).frame(width: 5, height: 5)
+                    Text(next.end, style: .relative)
+                }
+            } else if next.start.timeIntervalSince(now) < 3600 {
+                Text(next.start, style: .relative)
+            } else {
+                Text(next.start, style: .time)
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .monospacedDigit()
+        .foregroundStyle(NotchStyle.secondary)
+        .lineLimit(1)
     }
 }
 
@@ -312,6 +693,8 @@ private struct NotchHomeUpNext: View {
 /// the live bars, the player's buttons and a thin line of where it is.
 private struct NotchHomeMusicCard: View {
     @ObservedObject var service: NotchService
+    /// Half the home's width: the cover, the words and play or pause.
+    var compact = false
     @ObservedObject private var music = NotchMusicService.shared
     @ObservedObject private var l10n = L10n.shared
 
@@ -322,13 +705,13 @@ private struct NotchHomeMusicCard: View {
             HStack(spacing: 10) {
                 Button { service.select(.music) } label: {
                     HStack(spacing: 10) {
-                        NotchArtwork(image: music.artwork, size: 42, source: playback.track)
+                        NotchArtwork(image: music.artwork, size: compact ? 34 : 42, source: playback.track)
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {
                                 Text(playback.track.title ?? text.mediaNowPlaying)
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(NotchStyle.primary)
-                                if playback.isPlaying {
+                                if playback.isPlaying, !compact {
                                     NotchLiveEqualizerBars(isPlaying: true, bars: 4, barWidth: 2, height: 10, tint: tint)
                                 }
                             }
@@ -343,9 +726,9 @@ private struct NotchHomeMusicCard: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(text.mediaNowPlaying)
-                transport("backward.fill", .previous, title: text.mediaPrevious, playback: playback)
+                if !compact { transport("backward.fill", .previous, title: text.mediaPrevious, playback: playback) }
                 transport(playback.isPlaying ? "pause.fill" : "play.fill", .toggle, title: text.mediaPlayPause, playback: playback, size: 16)
-                transport("forward.fill", .next, title: text.mediaNext, playback: playback)
+                if !compact { transport("forward.fill", .next, title: text.mediaNext, playback: playback) }
             }
             .padding(.horizontal, 9)
             .frame(maxHeight: .infinity)
@@ -667,35 +1050,50 @@ private struct NotchHomePauseButton: View {
 /// screenshot or a note, each shown only where its feature is on.
 private struct NotchHomeQuickStart: View {
     let service: NotchService
+    /// How many chips fit: two at half the home's width.
+    var limit = 4
     @ObservedObject private var awake = KeepAwakeManager.shared
     @ObservedObject private var l10n = L10n.shared
 
+    private enum Chip: CaseIterable { case focus, awake, screenshot, note }
+
+    private func offers(_ chip: Chip) -> Bool {
+        switch chip {
+        case .focus: return service.hubModules.contains(.timer)
+        case .awake: return AppFeature.keepAwake.isAvailable
+        case .screenshot: return AppFeature.screenshot.isAvailable
+        case .note: return AppFeature.scratchpad.isAvailable
+        }
+    }
+
     var body: some View {
-        let locale = l10n.language.formattingLocale()
-        let focus = Measurement(value: 25, unit: UnitDuration.minutes)
-            .formatted(.measurement(width: .abbreviated, usage: .asProvided).locale(locale))
+        let chips = Array(Chip.allCases.filter(offers).prefix(limit))
         HStack(spacing: 8) {
-            if service.hubModules.contains(.timer) {
-                NotchHomeChip(symbol: "timer", title: focus, tint: .orange) {
-                    NotchTimerService.shared.start(mode: .pomodoro, minutes: 25)
-                }
-            }
-            if AppFeature.keepAwake.isAvailable {
-                NotchHomeChip(symbol: awake.isActive ? "cup.and.saucer.fill" : "cup.and.saucer", title: l10n.s.keepAwakeTitle,
-                              tint: .yellow, active: awake.isActive, action: awake.toggle)
-            }
-            if AppFeature.screenshot.isAvailable {
-                NotchHomeChip(symbol: "camera.viewfinder", title: FeatureStrings.recentCaptures(l10n.language).screenshot,
-                              tint: .purple) {
-                    service.perform { ScreenshotService.shared.capture() }
-                }
-            }
-            if AppFeature.scratchpad.isAvailable {
-                NotchHomeChip(symbol: "note.text", title: FeatureStrings.scratchpad(l10n.language).pageTitle,
-                              tint: .mint, action: service.openScratchpad)
-            }
+            ForEach(chips, id: \.self) { chip(for: $0) }
         }
         .frame(height: 50)
+    }
+
+    @ViewBuilder private func chip(for chip: Chip) -> some View {
+        switch chip {
+        case .focus:
+            let focus = Measurement(value: 25, unit: UnitDuration.minutes)
+                .formatted(.measurement(width: .abbreviated, usage: .asProvided).locale(l10n.language.formattingLocale()))
+            NotchHomeChip(symbol: "timer", title: focus, tint: .orange) {
+                NotchTimerService.shared.start(mode: .pomodoro, minutes: 25)
+            }
+        case .awake:
+            NotchHomeChip(symbol: awake.isActive ? "cup.and.saucer.fill" : "cup.and.saucer", title: l10n.s.keepAwakeTitle,
+                          tint: .yellow, active: awake.isActive, action: awake.toggle)
+        case .screenshot:
+            NotchHomeChip(symbol: "camera.viewfinder", title: FeatureStrings.recentCaptures(l10n.language).screenshot,
+                          tint: .purple) {
+                service.perform { ScreenshotService.shared.capture() }
+            }
+        case .note:
+            NotchHomeChip(symbol: "note.text", title: FeatureStrings.scratchpad(l10n.language).pageTitle,
+                          tint: .mint, action: service.openScratchpad)
+        }
     }
 }
 
@@ -743,6 +1141,8 @@ private struct NotchHomeChip: View {
 /// cost today, each a click from its page.
 private struct NotchHomeVitalsRow: View {
     let service: NotchService
+    /// Half the home's width: the load and memory only.
+    var compact = false
     @StateObject private var vitals = NotchHomeVitals()
     @ObservedObject private var usage = AgentUsageService.shared
     @ObservedObject private var l10n = L10n.shared
@@ -752,7 +1152,7 @@ private struct NotchHomeVitalsRow: View {
         HStack(spacing: 8) {
             NotchHomeMeter(title: l10n.s.cpuLabel, fraction: vitals.cpu, tint: .green) { service.select(.system) }
             NotchHomeMeter(title: l10n.s.memorySection, fraction: vitals.memory, tint: .cyan) { service.select(.system) }
-            if service.hubModules.contains(.agents), today.cost > 0 || today.requests > 0 {
+            if !compact, service.hubModules.contains(.agents), today.cost > 0 || today.requests > 0 {
                 Button { service.select(.agents) } label: {
                     HStack(spacing: 7) {
                         NotchAgentGlyph(provider: .claude, size: 15, working: false)

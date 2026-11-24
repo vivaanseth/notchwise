@@ -90,6 +90,8 @@ struct VOVoicePage: View {
             // The island's pages, at the top of its home.
             NotchHubPageBar(service: service)
         }, trailing: {
+            // The home's widgets are arranged in place.
+            if showsHub { NotchHomeEditButton() }
             if assistant, !agent.turns.isEmpty {
                 NotchIconButton(symbol: "square.and.pencil", title: "New conversation") {
                     agent.turns.removeAll()
