@@ -14,7 +14,7 @@ struct NotchExtrasStrings {
         case greetingMorning, greetingAfternoon, greetingEvening, upNext, freeToday
         case editHome, addWidget, clock, shortcuts, vitals, resize, remove, resetLayout, showsWhenRunning
         case date, worldClock, aiSpend, editWidget, width, height, timeZone, nothingCopied, emptyNote
-        case rename, privatePlaylist, privatePlaylistHint, spotifyControlHint
+        case rename, privatePlaylist, privatePlaylistHint, spotifyControlHint, privatePlaylistTracks
         case addPlaylist, playlistHint, library, lyricsTitle, searchSongs, playlists, connectSpotify, connectingSpotify, spotifySteps, clientID, copyAddress, openDashboard, disconnect, spotifyFailed
         case weather, weatherHint, weatherPlace, currentLocation, city, cityPlaceholder, locationDenied, fahrenheit
         case focus, on, off
@@ -72,6 +72,7 @@ struct NotchExtrasStrings {
         privatePlaylist = text(.privatePlaylist)
         privatePlaylistHint = text(.privatePlaylistHint)
         spotifyControlHint = text(.spotifyControlHint)
+        privatePlaylistTracks = text(.privatePlaylistTracks)
         addPlaylist = text(.addPlaylist)
         playlistHint = text(.playlistHint)
         library = text(.library)
@@ -162,6 +163,7 @@ struct NotchExtrasStrings {
     let privatePlaylist: String
     let privatePlaylistHint: String
     let spotifyControlHint: String
+    let privatePlaylistTracks: String
     let addPlaylist: String
     let playlistHint: String
     let library: String
@@ -213,6 +215,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Full Screen Player", .playerHint: "Click anywhere or press Esc to exit",
             .greetingMorning: "Good morning", .greetingAfternoon: "Good afternoon", .greetingEvening: "Good evening", .upNext: "Up next", .freeToday: "Nothing else today",
             .editHome: "Edit Home", .addWidget: "Add widget", .clock: "Clock", .shortcuts: "Shortcuts", .vitals: "Mac", .resize: "Resize", .remove: "Remove", .resetLayout: "Reset", .showsWhenRunning: "Shows while in use",
+            .privatePlaylistTracks: "Spotify only shares the songs of public playlists. Play this one from here, or open it in Spotify to see them.",
             .rename: "Rename", .privatePlaylist: "Private playlist", .privatePlaylistHint: "Spotify only names public playlists. Right-click one to rename it, or make it public in Spotify.", .spotifyControlHint: "Allow Notchwise to control Spotify to start playlists from here.",
             .date: "Date", .worldClock: "World Clock", .aiSpend: "AI Spend", .editWidget: "Edit Widget", .width: "Width", .height: "Height", .timeZone: "Time Zone", .nothingCopied: "Nothing copied yet", .emptyNote: "Empty note",
             .smallIsland: "Small",
@@ -257,6 +260,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Player em Tela Cheia", .playerHint: "Clique em qualquer lugar ou pressione Esc para sair",
             .greetingMorning: "Bom dia", .greetingAfternoon: "Boa tarde", .greetingEvening: "Boa noite", .upNext: "A seguir", .freeToday: "Nada mais hoje",
             .editHome: "Editar início", .addWidget: "Adicionar widget", .clock: "Relógio", .shortcuts: "Atalhos", .vitals: "Mac", .resize: "Redimensionar", .remove: "Remover", .resetLayout: "Redefinir", .showsWhenRunning: "Aparece quando em uso",
+            .privatePlaylistTracks: "O Spotify só compartilha as músicas de playlists públicas. Toque esta daqui ou abra no Spotify para vê-las.",
             .rename: "Renomear", .privatePlaylist: "Playlist privada", .privatePlaylistHint: "O Spotify só mostra o nome de playlists públicas. Clique com o botão direito para renomear ou torne-a pública no Spotify.", .spotifyControlHint: "Permita que o Notchwise controle o Spotify para iniciar playlists daqui.",
             .date: "Data", .worldClock: "Relógio mundial", .aiSpend: "Gasto com IA", .editWidget: "Editar widget", .width: "Largura", .height: "Altura", .timeZone: "Fuso horário", .nothingCopied: "Nada copiado ainda", .emptyNote: "Nota vazia",
             .smallIsland: "Pequena",
@@ -301,6 +305,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Reproductor a pantalla completa", .playerHint: "Haz clic en cualquier parte o pulsa Esc para salir",
             .greetingMorning: "Buenos días", .greetingAfternoon: "Buenas tardes", .greetingEvening: "Buenas noches", .upNext: "A continuación", .freeToday: "Nada más por hoy",
             .editHome: "Editar inicio", .addWidget: "Añadir widget", .clock: "Reloj", .shortcuts: "Atajos", .vitals: "Mac", .resize: "Cambiar tamaño", .remove: "Eliminar", .resetLayout: "Restablecer", .showsWhenRunning: "Aparece mientras se usa",
+            .privatePlaylistTracks: "Spotify solo comparte las canciones de las playlists públicas. Reprodúcela desde aquí o ábrela en Spotify para verlas.",
             .rename: "Renombrar", .privatePlaylist: "Playlist privada", .privatePlaylistHint: "Spotify solo muestra el nombre de las playlists públicas. Haz clic derecho para renombrarla o hazla pública en Spotify.", .spotifyControlHint: "Permite que Notchwise controle Spotify para iniciar playlists desde aquí.",
             .date: "Fecha", .worldClock: "Reloj mundial", .aiSpend: "Gasto en IA", .editWidget: "Editar widget", .width: "Ancho", .height: "Alto", .timeZone: "Zona horaria", .nothingCopied: "Aún no se ha copiado nada", .emptyNote: "Nota vacía",
             .smallIsland: "Pequeña",
@@ -345,6 +350,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Tam Ekran Oynatıcı", .playerHint: "Çıkmak için herhangi bir yere tıklayın veya Esc’ye basın",
             .greetingMorning: "Günaydın", .greetingAfternoon: "İyi günler", .greetingEvening: "İyi akşamlar", .upNext: "Sıradaki", .freeToday: "Bugün başka bir şey yok",
             .editHome: "Ana Sayfayı Düzenle", .addWidget: "Araç ekle", .clock: "Saat", .shortcuts: "Kısayollar", .vitals: "Mac", .resize: "Boyutlandır", .remove: "Kaldır", .resetLayout: "Sıfırla", .showsWhenRunning: "Kullanımdayken görünür",
+            .privatePlaylistTracks: "Spotify yalnızca herkese açık çalma listelerinin şarkılarını paylaşır. Bunu buradan çalın ya da şarkıları görmek için Spotify’da açın.",
             .rename: "Yeniden Adlandır", .privatePlaylist: "Gizli çalma listesi", .privatePlaylistHint: "Spotify yalnızca herkese açık çalma listelerinin adını paylaşır. Yeniden adlandırmak için sağ tıklayın ya da Spotify’da herkese açık yapın.", .spotifyControlHint: "Çalma listelerini buradan başlatmak için Notchwise’ın Spotify’ı denetlemesine izin verin.",
             .date: "Tarih", .worldClock: "Dünya Saati", .aiSpend: "Yapay Zekâ Harcaması", .editWidget: "Aracı Düzenle", .width: "Genişlik", .height: "Yükseklik", .timeZone: "Saat Dilimi", .nothingCopied: "Henüz bir şey kopyalanmadı", .emptyNote: "Boş not",
             .smallIsland: "Küçük",
@@ -389,6 +395,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Плеер во весь экран", .playerHint: "Нажмите в любом месте или Esc, чтобы выйти",
             .greetingMorning: "Доброе утро", .greetingAfternoon: "Добрый день", .greetingEvening: "Добрый вечер", .upNext: "Далее", .freeToday: "На сегодня всё",
             .editHome: "Изменить главную", .addWidget: "Добавить виджет", .clock: "Часы", .shortcuts: "Быстрые действия", .vitals: "Mac", .resize: "Изменить размер", .remove: "Удалить", .resetLayout: "Сбросить", .showsWhenRunning: "Показывается при использовании",
+            .privatePlaylistTracks: "Spotify показывает песни только открытых плейлистов. Запустите этот отсюда или откройте его в Spotify, чтобы увидеть песни.",
             .rename: "Переименовать", .privatePlaylist: "Закрытый плейлист", .privatePlaylistHint: "Spotify показывает названия только открытых плейлистов. Нажмите правой кнопкой, чтобы переименовать, или сделайте его открытым в Spotify.", .spotifyControlHint: "Разрешите Notchwise управлять Spotify, чтобы запускать плейлисты отсюда.",
             .date: "Дата", .worldClock: "Мировые часы", .aiSpend: "Расходы на ИИ", .editWidget: "Изменить виджет", .width: "Ширина", .height: "Высота", .timeZone: "Часовой пояс", .nothingCopied: "Пока ничего не скопировано", .emptyNote: "Пустая заметка",
             .smallIsland: "Маленький",
@@ -433,6 +440,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Плеєр на весь екран", .playerHint: "Клацніть будь-де або натисніть Esc, щоб вийти",
             .greetingMorning: "Доброго ранку", .greetingAfternoon: "Доброго дня", .greetingEvening: "Доброго вечора", .upNext: "Далі", .freeToday: "На сьогодні все",
             .editHome: "Змінити головну", .addWidget: "Додати віджет", .clock: "Годинник", .shortcuts: "Швидкі дії", .vitals: "Mac", .resize: "Змінити розмір", .remove: "Вилучити", .resetLayout: "Скинути", .showsWhenRunning: "Показується під час використання",
+            .privatePlaylistTracks: "Spotify показує пісні лише відкритих плейлистів. Запустіть цей звідси або відкрийте його в Spotify, щоб побачити пісні.",
             .rename: "Перейменувати", .privatePlaylist: "Приватний плейлист", .privatePlaylistHint: "Spotify показує назви лише відкритих плейлистів. Клацніть правою кнопкою, щоб перейменувати, або зробіть його відкритим у Spotify.", .spotifyControlHint: "Дозвольте Notchwise керувати Spotify, щоб запускати плейлисти звідси.",
             .date: "Дата", .worldClock: "Світовий час", .aiSpend: "Витрати на ШІ", .editWidget: "Змінити віджет", .width: "Ширина", .height: "Висота", .timeZone: "Часовий пояс", .nothingCopied: "Поки нічого не скопійовано", .emptyNote: "Порожня нотатка",
             .smallIsland: "Маленький",
@@ -477,6 +485,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Prehrávač na celú obrazovku", .playerHint: "Kliknite kdekoľvek alebo stlačte Esc",
             .greetingMorning: "Dobré ráno", .greetingAfternoon: "Dobrý deň", .greetingEvening: "Dobrý večer", .upNext: "Ďalej", .freeToday: "Dnes už nič",
             .editHome: "Upraviť domov", .addWidget: "Pridať widget", .clock: "Hodiny", .shortcuts: "Skratky", .vitals: "Mac", .resize: "Zmeniť veľkosť", .remove: "Odstrániť", .resetLayout: "Obnoviť", .showsWhenRunning: "Zobrazí sa počas používania",
+            .privatePlaylistTracks: "Spotify zdieľa skladby iba z verejných playlistov. Prehrajte tento odtiaľto alebo ho otvorte v Spotify a pozrite si skladby.",
             .rename: "Premenovať", .privatePlaylist: "Súkromný playlist", .privatePlaylistHint: "Spotify zobrazuje názvy iba verejných playlistov. Kliknite pravým tlačidlom a premenujte ho alebo ho v Spotify zverejnite.", .spotifyControlHint: "Povoľte Notchwise ovládať Spotify, aby ste mohli spúšťať playlisty odtiaľto.",
             .date: "Dátum", .worldClock: "Svetový čas", .aiSpend: "Výdavky na AI", .editWidget: "Upraviť widget", .width: "Šírka", .height: "Výška", .timeZone: "Časové pásmo", .nothingCopied: "Zatiaľ nič neskopírované", .emptyNote: "Prázdna poznámka",
             .smallIsland: "Malý",
@@ -521,6 +530,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Vollbild-Player", .playerHint: "Irgendwo klicken oder Esc drücken zum Beenden",
             .greetingMorning: "Guten Morgen", .greetingAfternoon: "Guten Tag", .greetingEvening: "Guten Abend", .upNext: "Als Nächstes", .freeToday: "Heute nichts mehr",
             .editHome: "Start bearbeiten", .addWidget: "Widget hinzufügen", .clock: "Uhr", .shortcuts: "Kurzbefehle", .vitals: "Mac", .resize: "Größe ändern", .remove: "Entfernen", .resetLayout: "Zurücksetzen", .showsWhenRunning: "Erscheint bei Verwendung",
+            .privatePlaylistTracks: "Spotify zeigt nur die Songs öffentlicher Playlists. Spiel diese von hier ab oder öffne sie in Spotify, um sie zu sehen.",
             .rename: "Umbenennen", .privatePlaylist: "Private Playlist", .privatePlaylistHint: "Spotify zeigt nur die Namen öffentlicher Playlists. Rechtsklick zum Umbenennen, oder mach sie in Spotify öffentlich.", .spotifyControlHint: "Erlaube Notchwise, Spotify zu steuern, um Playlists von hier zu starten.",
             .date: "Datum", .worldClock: "Weltuhr", .aiSpend: "KI-Ausgaben", .editWidget: "Widget bearbeiten", .width: "Breite", .height: "Höhe", .timeZone: "Zeitzone", .nothingCopied: "Noch nichts kopiert", .emptyNote: "Leere Notiz",
             .smallIsland: "Klein",
@@ -565,6 +575,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Lecteur plein écran", .playerHint: "Cliquez n’importe où ou appuyez sur Échap pour quitter",
             .greetingMorning: "Bonjour", .greetingAfternoon: "Bon après-midi", .greetingEvening: "Bonsoir", .upNext: "À suivre", .freeToday: "Plus rien aujourd’hui",
             .editHome: "Modifier l’accueil", .addWidget: "Ajouter un widget", .clock: "Horloge", .shortcuts: "Raccourcis", .vitals: "Mac", .resize: "Redimensionner", .remove: "Supprimer", .resetLayout: "Réinitialiser", .showsWhenRunning: "S’affiche pendant l’utilisation",
+            .privatePlaylistTracks: "Spotify ne partage que les titres des playlists publiques. Lancez celle-ci d’ici ou ouvrez-la dans Spotify pour les voir.",
             .rename: "Renommer", .privatePlaylist: "Playlist privée", .privatePlaylistHint: "Spotify n’indique que le nom des playlists publiques. Clic droit pour la renommer, ou rendez-la publique dans Spotify.", .spotifyControlHint: "Autorisez Notchwise à contrôler Spotify pour lancer des playlists d’ici.",
             .date: "Date", .worldClock: "Horloge mondiale", .aiSpend: "Dépenses IA", .editWidget: "Modifier le widget", .width: "Largeur", .height: "Hauteur", .timeZone: "Fuseau horaire", .nothingCopied: "Rien de copié pour l’instant", .emptyNote: "Note vide",
             .smallIsland: "Petite",
@@ -609,6 +620,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "Player a tutto schermo", .playerHint: "Fai clic ovunque o premi Esc per uscire",
             .greetingMorning: "Buongiorno", .greetingAfternoon: "Buon pomeriggio", .greetingEvening: "Buonasera", .upNext: "Prossimo", .freeToday: "Nient’altro per oggi",
             .editHome: "Modifica Home", .addWidget: "Aggiungi widget", .clock: "Orologio", .shortcuts: "Scorciatoie", .vitals: "Mac", .resize: "Ridimensiona", .remove: "Rimuovi", .resetLayout: "Ripristina", .showsWhenRunning: "Appare durante l’uso",
+            .privatePlaylistTracks: "Spotify condivide solo i brani delle playlist pubbliche. Riproducila da qui o aprila in Spotify per vederli.",
             .rename: "Rinomina", .privatePlaylist: "Playlist privata", .privatePlaylistHint: "Spotify mostra solo i nomi delle playlist pubbliche. Fai clic destro per rinominarla o rendila pubblica in Spotify.", .spotifyControlHint: "Consenti a Notchwise di controllare Spotify per avviare le playlist da qui.",
             .date: "Data", .worldClock: "Orologio mondiale", .aiSpend: "Spesa IA", .editWidget: "Modifica widget", .width: "Larghezza", .height: "Altezza", .timeZone: "Fuso orario", .nothingCopied: "Ancora nulla di copiato", .emptyNote: "Nota vuota",
             .smallIsland: "Piccola",
@@ -653,6 +665,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "フルスクリーンプレーヤー", .playerHint: "どこかをクリックするかEscキーで終了",
             .greetingMorning: "おはようございます", .greetingAfternoon: "こんにちは", .greetingEvening: "こんばんは", .upNext: "次の予定", .freeToday: "今日の予定はこれで終わり",
             .editHome: "ホームを編集", .addWidget: "ウィジェットを追加", .clock: "時計", .shortcuts: "ショートカット", .vitals: "Mac", .resize: "サイズ変更", .remove: "削除", .resetLayout: "リセット", .showsWhenRunning: "使用中に表示",
+            .privatePlaylistTracks: "Spotify は公開プレイリストの曲だけを共有します。ここから再生するか、Spotify で開いて曲を確認してください。",
             .rename: "名前を変更", .privatePlaylist: "非公開のプレイリスト", .privatePlaylistHint: "Spotify は公開プレイリストの名前だけを共有します。右クリックで名前を変更するか、Spotify で公開してください。", .spotifyControlHint: "ここからプレイリストを再生するには、Notchwise に Spotify の操作を許可してください。",
             .date: "日付", .worldClock: "世界時計", .aiSpend: "AI の利用額", .editWidget: "ウィジェットを編集", .width: "幅", .height: "高さ", .timeZone: "時間帯", .nothingCopied: "まだ何もコピーされていません", .emptyNote: "空のメモ",
             .smallIsland: "小",
@@ -697,6 +710,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "전체 화면 플레이어", .playerHint: "아무 곳이나 클릭하거나 Esc를 눌러 종료",
             .greetingMorning: "좋은 아침이에요", .greetingAfternoon: "좋은 오후예요", .greetingEvening: "좋은 저녁이에요", .upNext: "다음 일정", .freeToday: "오늘 남은 일정 없음",
             .editHome: "홈 편집", .addWidget: "위젯 추가", .clock: "시계", .shortcuts: "단축키", .vitals: "Mac", .resize: "크기 조절", .remove: "제거", .resetLayout: "재설정", .showsWhenRunning: "사용 중에 표시",
+            .privatePlaylistTracks: "Spotify는 공개 플레이리스트의 곡만 공유합니다. 여기서 재생하거나 Spotify에서 열어 곡을 확인하세요.",
             .rename: "이름 변경", .privatePlaylist: "비공개 플레이리스트", .privatePlaylistHint: "Spotify는 공개 플레이리스트의 이름만 알려 줍니다. 오른쪽 클릭으로 이름을 바꾸거나 Spotify에서 공개로 설정하세요.", .spotifyControlHint: "여기서 플레이리스트를 재생하려면 Notchwise가 Spotify를 제어하도록 허용하세요.",
             .date: "날짜", .worldClock: "세계 시계", .aiSpend: "AI 사용액", .editWidget: "위젯 편집", .width: "너비", .height: "높이", .timeZone: "시간대", .nothingCopied: "아직 복사한 항목 없음", .emptyNote: "빈 메모",
             .smallIsland: "작게",
@@ -741,6 +755,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "全屏播放器", .playerHint: "点按任意位置或按 Esc 键退出",
             .greetingMorning: "早上好", .greetingAfternoon: "下午好", .greetingEvening: "晚上好", .upNext: "接下来", .freeToday: "今天没有其他日程",
             .editHome: "编辑主页", .addWidget: "添加小组件", .clock: "时钟", .shortcuts: "快捷操作", .vitals: "Mac", .resize: "调整大小", .remove: "移除", .resetLayout: "还原", .showsWhenRunning: "使用时显示",
+            .privatePlaylistTracks: "Spotify 只共享公开歌单中的歌曲。可以在这里播放，或在 Spotify 中打开查看歌曲。",
             .rename: "重命名", .privatePlaylist: "私密歌单", .privatePlaylistHint: "Spotify 只提供公开歌单的名称。右键点按即可重命名，或在 Spotify 中将其设为公开。", .spotifyControlHint: "允许 Notchwise 控制 Spotify，以便从这里播放歌单。",
             .date: "日期", .worldClock: "世界时钟", .aiSpend: "AI 花费", .editWidget: "编辑小组件", .width: "宽度", .height: "高度", .timeZone: "时区", .nothingCopied: "尚未拷贝任何内容", .emptyNote: "空白备忘录",
             .smallIsland: "小",
@@ -785,6 +800,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任意位置或按 Esc 鍵離開",
             .greetingMorning: "早安", .greetingAfternoon: "午安", .greetingEvening: "晚上好", .upNext: "接下來", .freeToday: "今天沒有其他行程",
             .editHome: "編輯主畫面", .addWidget: "加入小工具", .clock: "時鐘", .shortcuts: "快速操作", .vitals: "Mac", .resize: "調整大小", .remove: "移除", .resetLayout: "重置", .showsWhenRunning: "使用時顯示",
+            .privatePlaylistTracks: "Spotify 只分享公開播放清單中的歌曲。可在這裡播放，或在 Spotify 中打開查看歌曲。",
             .rename: "重新命名", .privatePlaylist: "私人播放清單", .privatePlaylistHint: "Spotify 只提供公開播放清單的名稱。按右鍵即可重新命名，或在 Spotify 中將其設為公開。", .spotifyControlHint: "允許 Notchwise 控制 Spotify，即可從這裡播放播放清單。",
             .date: "日期", .worldClock: "世界時鐘", .aiSpend: "AI 花費", .editWidget: "編輯小工具", .width: "寬度", .height: "高度", .timeZone: "時區", .nothingCopied: "尚未拷貝任何內容", .emptyNote: "空白備忘錄",
             .smallIsland: "小",
@@ -829,6 +845,7 @@ struct NotchExtrasStrings {
             .fullScreenPlayer: "全螢幕播放器", .playerHint: "按一下任何位置或按 Esc 鍵離開",
             .greetingMorning: "早晨", .greetingAfternoon: "午安", .greetingEvening: "晚上好", .upNext: "接下來", .freeToday: "今日沒有其他行程",
             .editHome: "編輯主畫面", .addWidget: "加入小工具", .clock: "時鐘", .shortcuts: "快速操作", .vitals: "Mac", .resize: "調整大小", .remove: "移除", .resetLayout: "重置", .showsWhenRunning: "使用時顯示",
+            .privatePlaylistTracks: "Spotify 只分享公開播放清單中的歌曲。可在這裡播放，或在 Spotify 中打開查看歌曲。",
             .rename: "重新命名", .privatePlaylist: "私人播放清單", .privatePlaylistHint: "Spotify 只提供公開播放清單的名稱。按右鍵即可重新命名，或在 Spotify 中將其設為公開。", .spotifyControlHint: "允許 Notchwise 控制 Spotify，即可從這裡播放播放清單。",
             .date: "日期", .worldClock: "世界時鐘", .aiSpend: "AI 花費", .editWidget: "編輯小工具", .width: "寬度", .height: "高度", .timeZone: "時區", .nothingCopied: "尚未拷貝任何內容", .emptyNote: "空白備忘錄",
             .smallIsland: "小",

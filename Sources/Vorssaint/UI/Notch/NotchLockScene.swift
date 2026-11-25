@@ -1082,6 +1082,9 @@ struct NotchSpotifyLibraryPanel: View {
     /// The playlist being renamed, and the name typed so far.
     @State private var renaming: String?
     @State private var draft = ""
+    /// The playlist whose page is open.
+    @State private var opened: String?
+    @ObservedObject private var music = NotchMusicService.shared
 
     private var text: NotchExtrasStrings { FeatureStrings.notchExtras(l10n.language) }
 
@@ -1122,7 +1125,17 @@ struct NotchSpotifyLibraryPanel: View {
         }
     }
 
-    private var playlists: some View {
+    @ViewBuilder private var playlists: some View {
+        if let id = opened, let playlist = spotify.playlists.first(where: { $0.id == id }) {
+            page(playlist)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+        } else {
+            playlistList
+                .transition(.move(edge: .leading).combined(with: .opacity))
+        }
+    }
+
+    private var playlistList: some View {
         VStack(alignment: .leading, spacing: 10) {
             field(symbol: "link", prompt: text.addPlaylist, text: $link, busy: spotify.adding)
                 .onSubmit {
@@ -1168,16 +1181,25 @@ struct NotchSpotifyLibraryPanel: View {
                                 .onExitCommand { renaming = nil }
                         } else {
                             HStack(spacing: 6) {
-                                Button { spotify.play(playlist) } label: {
-                                    row(image: playlist.image, title: playlist.unnamed ? text.privatePlaylist : playlist.name,
-                                        subtitle: "Spotify")
+                                Button {
+                                    withAnimation(.snappy(duration: 0.3)) { opened = playlist.id }
+                                    spotify.load(playlist)
+                                } label: {
+                                    HStack(spacing: 0) {
+                                        row(image: playlist.image, title: playlist.unnamed ? text.privatePlaylist : playlist.name,
+                                            subtitle: "Spotify")
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(.white.opacity(0.4))
+                                            .padding(.trailing, 6)
+                                    }
                                 }
                                 .buttonStyle(NotchButtonStyle(cornerRadius: 10))
-                                Button { spotify.play(playlist, shuffled: true) } label: {
-                                    Image(systemName: "shuffle").frame(width: 28, height: 28)
+                                Button { spotify.play(playlist) } label: {
+                                    Image(systemName: "play.fill").frame(width: 28, height: 28)
                                 }
                                 .buttonStyle(NotchButtonStyle(cornerRadius: 14))
-                                .help(FeatureStrings.notchMusicExtras(l10n.language).shuffle)
+                                .help(FeatureStrings.radialMenu(l10n.language).mediaPlayPause)
                             }
                             .contextMenu {
                                 Button(text.rename) {
@@ -1192,6 +1214,143 @@ struct NotchSpotifyLibraryPanel: View {
             }
         }
         .onAppear { spotify.refreshNames() }
+    }
+
+    /// A playlist as Spotify shows it: its cover, name and length, play,
+    /// shuffle and open in Spotify, and its songs, the one playing lit.
+    private func page(_ playlist: NotchSpotifyService.Playlist) -> some View {
+        let state = spotify.pages[playlist.id] ?? .loading
+        let tracks: [NotchSpotifyService.PlaylistTrack] = if case .loaded(let tracks) = state { tracks } else { [] }
+        let playing = music.playback
+        return VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation(.snappy(duration: 0.3)) { opened = nil } } label: {
+                Label(text.playlists, systemImage: "chevron.left")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.75))
+            }
+            .buttonStyle(.plain)
+            HStack(alignment: .bottom, spacing: 14) {
+                AsyncImage(url: playlist.image) { picture in
+                    picture.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Color.white.opacity(0.1).overlay(Image(systemName: "music.note.list").font(.system(size: 22))
+                        .foregroundStyle(.white.opacity(0.4)))
+                }
+                .frame(width: 84, height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(playlist.unnamed ? text.privatePlaylist : playlist.name)
+                        .font(.system(size: 19, weight: .bold))
+                        .lineLimit(2)
+                    if !tracks.isEmpty {
+                        let total = Duration.seconds(tracks.reduce(0) { $0 + $1.duration })
+                        Label("\(tracks.count) · \(total.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated)))",
+                              systemImage: "music.note")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    HStack(spacing: 8) {
+                        Button { spotify.play(playlist) } label: {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.black)
+                                .frame(width: 36, height: 36)
+                                .background(Color.green, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(FeatureStrings.radialMenu(l10n.language).mediaPlayPause)
+                        pageButton("shuffle", title: FeatureStrings.notchMusicExtras(l10n.language).shuffle) {
+                            spotify.play(playlist, shuffled: true)
+                        }
+                        pageButton("arrow.up.right", title: FeatureStrings.notchMusicExtras(l10n.language).openPlayer) {
+                            spotify.openInSpotify(playlist)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            switch state {
+            case .loading:
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 60)
+            case .unavailable:
+                Text(text.privatePlaylistTracks)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+            case .loaded:
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 2) {
+                        ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                            let current = playing?.track.title == track.title
+                            Button { spotify.play(track, in: playlist) } label: {
+                                trackRow(track, number: index + 1, current: current, playing: current && playing?.isPlaying == true)
+                            }
+                            .buttonStyle(NotchButtonStyle(cornerRadius: 8))
+                            .disabled(!track.playable)
+                        }
+                    }
+                }
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.92),
+                                             .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .onAppear { spotify.load(playlist) }
+    }
+
+    private func trackRow(_ track: NotchSpotifyService.PlaylistTrack, number: Int, current: Bool, playing: Bool) -> some View {
+        HStack(spacing: 10) {
+            Group {
+                if playing {
+                    NotchEqualizerBars(isPlaying: true, bars: 3, barWidth: 2, height: 10, tint: .green)
+                } else {
+                    Text("\(number)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(current ? Color.green : .white.opacity(0.45))
+                }
+            }
+            .frame(width: 22)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(track.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(current ? Color.green : .white)
+                HStack(spacing: 4) {
+                    if track.explicit {
+                        Text("E")
+                            .font(.system(size: 8, weight: .heavy))
+                            .foregroundStyle(.black)
+                            .frame(width: 12, height: 12)
+                            .background(.white.opacity(0.6), in: RoundedRectangle(cornerRadius: 2))
+                    }
+                    Text(track.artists)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.55))
+                }
+            }
+            .lineLimit(1)
+            Spacer(minLength: 6)
+            Text(Duration.seconds(track.duration).formatted(.time(pattern: .minuteSecond)))
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.45))
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 38)
+        .opacity(track.playable ? 1 : 0.4)
+        .contentShape(Rectangle())
+    }
+
+    private func pageButton(_ symbol: String, title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .background(.white.opacity(0.12), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
     }
 
     private func field(symbol: String, prompt: String, text: Binding<String>, busy: Bool) -> some View {

@@ -39,7 +39,27 @@ final class NotchSpotifyService: ObservableObject {
         var unnamed: Bool { name.isEmpty || name == "Playlist" }
     }
 
+    /// A song in a playlist, as Spotify's public embed lists it.
+    struct PlaylistTrack: Identifiable, Equatable {
+        /// Its spotify:track: URI.
+        let id: String
+        let title: String
+        let artists: String
+        let duration: TimeInterval
+        let explicit: Bool
+        let playable: Bool
+    }
+
+    /// What a playlist's page shows: its songs once read, or that Spotify
+    /// would not share them, as for a private playlist.
+    enum PlaylistPage: Equatable {
+        case loading
+        case loaded([PlaylistTrack])
+        case unavailable
+    }
+
     @Published private(set) var results: [Track] = []
+    @Published private(set) var pages: [String: PlaylistPage] = [:]
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var loading = false
     @Published private(set) var adding = false
@@ -148,6 +168,55 @@ final class NotchSpotifyService: ObservableObject {
         }
     }
 
+    /// Reads the playlist's songs, name and cover from Spotify's public embed,
+    /// the player other sites show; a private playlist has none there.
+    func load(_ playlist: Playlist) {
+        if case .loaded = pages[playlist.id] { return }
+        pages[playlist.id] = .loading
+        let id = playlist.id
+        Task { [weak self] in
+            let embed = await Self.embed(id)
+            await MainActor.run {
+                guard let self else { return }
+                guard let embed else { self.pages[id] = .unavailable; return }
+                self.pages[id] = .loaded(embed.tracks)
+                if let index = self.playlists.firstIndex(where: { $0.id == id }) {
+                    if self.playlists[index].unnamed, !embed.name.isEmpty { self.playlists[index].name = embed.name }
+                    if self.playlists[index].image == nil { self.playlists[index].image = embed.image }
+                    self.save()
+                }
+            }
+        }
+    }
+
+    private static func embed(_ id: String) async -> (name: String, image: URL?, tracks: [PlaylistTrack])? {
+        guard let url = URL(string: "https://open.spotify.com/embed/playlist/\(id)") else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                         + "Version/17.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let html = String(data: data, encoding: .utf8),
+              let start = html.range(of: "<script id=\"__NEXT_DATA__\" type=\"application/json\">"),
+              let end = html.range(of: "</script>", range: start.upperBound..<html.endIndex),
+              let json = try? JSONSerialization.jsonObject(with: Data(html[start.upperBound..<end.lowerBound].utf8)) as? [String: Any],
+              let props = json["props"] as? [String: Any], let pageProps = props["pageProps"] as? [String: Any],
+              let state = pageProps["state"] as? [String: Any], let stateData = state["data"] as? [String: Any],
+              let entity = stateData["entity"] as? [String: Any],
+              let list = entity["trackList"] as? [[String: Any]] else { return nil }
+        let tracks: [PlaylistTrack] = list.compactMap { item in
+            guard let uri = item["uri"] as? String, uri.hasPrefix("spotify:track:"),
+                  let title = item["title"] as? String else { return nil }
+            return PlaylistTrack(id: uri, title: title,
+                                 artists: (item["subtitle"] as? String ?? "").replacingOccurrences(of: "\u{00A0}", with: " "),
+                                 duration: (item["duration"] as? Double ?? 0) / 1000,
+                                 explicit: item["isExplicit"] as? Bool ?? false,
+                                 playable: item["isPlayable"] as? Bool ?? true)
+        }
+        let cover = ((entity["coverArt"] as? [String: Any])?["sources"] as? [[String: Any]])?.first?["url"] as? String
+        return (entity["name"] as? String ?? "", cover.flatMap(URL.init), tracks)
+    }
+
     func rename(_ playlist: Playlist, to name: String) {
         guard let index = playlists.firstIndex(where: { $0.id == playlist.id }) else { return }
         playlists[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -176,13 +245,30 @@ final class NotchSpotifyService: ObservableObject {
     /// should the event fail, the playlist still opens in Spotify, to start
     /// there.
     func play(_ playlist: Playlist, shuffled: Bool = false) {
-        let uri = playlist.uri
-        let script = """
+        send("""
         tell application id "com.spotify.client"
             set shuffling to \(shuffled)
-            play track "\(uri)"
+            play track "\(playlist.uri)"
         end tell
-        """
+        """, opening: playlist.uri)
+    }
+
+    /// Plays one song of the playlist, the playlist going on after it.
+    func play(_ track: PlaylistTrack, in playlist: Playlist) {
+        send("""
+        tell application id "com.spotify.client"
+            play track "\(track.id)" in context "\(playlist.uri)"
+        end tell
+        """, opening: playlist.uri)
+    }
+
+    /// Opens the playlist in the Spotify app, as it is there.
+    func openInSpotify(_ playlist: Playlist) {
+        NotchLockScreenService.shared.endPreview()
+        Self.open(playlist.uri)
+    }
+
+    private func send(_ script: String, opening uri: String) {
         control.async { [weak self] in
             guard let self else { return }
             if !Self.spotifyRunning {
