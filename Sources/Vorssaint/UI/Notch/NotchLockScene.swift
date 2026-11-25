@@ -1079,6 +1079,9 @@ struct NotchSpotifyLibraryPanel: View {
     @State private var tab = 0
     @State private var query = ""
     @State private var link = ""
+    /// The playlist being renamed, and the name typed so far.
+    @State private var renaming: String?
+    @State private var draft = ""
 
     private var text: NotchExtrasStrings { FeatureStrings.notchExtras(l10n.language) }
 
@@ -1132,27 +1135,63 @@ struct NotchSpotifyLibraryPanel: View {
                     .foregroundStyle(spotify.failure ? .orange : .white.opacity(0.6))
                     .fixedSize(horizontal: false, vertical: true)
             }
+            if spotify.controlDenied {
+                // macOS was asked once and said no: the setting is the way back.
+                HStack(spacing: 8) {
+                    Text(text.spotifyControlHint)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button(text.openSettings) {
+                        NotchLockScreenService.shared.endPreview()
+                        Permissions.shared.openAutomationSettings()
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .buttonStyle(.borderless)
+                }
+            } else if spotify.playlists.contains(where: \.unnamed) {
+                Text(text.privatePlaylistHint)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: 4) {
                     ForEach(spotify.playlists) { playlist in
-                        HStack(spacing: 6) {
-                            Button { spotify.play(playlist) } label: {
-                                row(image: playlist.image, title: playlist.name, subtitle: "Spotify")
+                        if renaming == playlist.id {
+                            field(symbol: "pencil", prompt: text.privatePlaylist, text: $draft, busy: false)
+                                .onSubmit {
+                                    spotify.rename(playlist, to: draft)
+                                    renaming = nil
+                                }
+                                .onExitCommand { renaming = nil }
+                        } else {
+                            HStack(spacing: 6) {
+                                Button { spotify.play(playlist) } label: {
+                                    row(image: playlist.image, title: playlist.unnamed ? text.privatePlaylist : playlist.name,
+                                        subtitle: "Spotify")
+                                }
+                                .buttonStyle(NotchButtonStyle(cornerRadius: 10))
+                                Button { spotify.play(playlist, shuffled: true) } label: {
+                                    Image(systemName: "shuffle").frame(width: 28, height: 28)
+                                }
+                                .buttonStyle(NotchButtonStyle(cornerRadius: 14))
+                                .help(FeatureStrings.notchMusicExtras(l10n.language).shuffle)
                             }
-                            .buttonStyle(NotchButtonStyle(cornerRadius: 10))
-                            Button { spotify.play(playlist, shuffled: true) } label: {
-                                Image(systemName: "shuffle").frame(width: 28, height: 28)
+                            .contextMenu {
+                                Button(text.rename) {
+                                    draft = playlist.unnamed ? "" : playlist.name
+                                    renaming = playlist.id
+                                }
+                                Button(text.remove, role: .destructive) { spotify.remove(playlist) }
                             }
-                            .buttonStyle(NotchButtonStyle(cornerRadius: 14))
-                            .help(FeatureStrings.notchMusicExtras(l10n.language).shuffle)
-                        }
-                        .contextMenu {
-                            Button(text.disconnect, role: .destructive) { spotify.remove(playlist) }
                         }
                     }
                 }
             }
         }
+        .onAppear { spotify.refreshNames() }
     }
 
     private func field(symbol: String, prompt: String, text: Binding<String>, busy: Bool) -> some View {
