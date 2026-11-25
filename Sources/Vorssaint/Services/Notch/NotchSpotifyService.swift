@@ -434,7 +434,12 @@ final class NotchSpotifyService: ObservableObject {
     private struct LibraryFile: Codable {
         var library: [NotchSpotifyAppReader.LibraryItem]
         var songs: [String: [NotchSpotifyAppReader.Song]]
+        /// How the songs were read. The first reading named artists twice
+        /// and left out the song playing, so its songs are read again.
+        var version: Int?
     }
+
+    private static let songsVersion = 2
 
     private static var libraryURL: URL? {
         PrivateFileStore.containerURL?.appendingPathComponent("spotify-library.json")
@@ -444,13 +449,13 @@ final class NotchSpotifyService: ObservableObject {
         guard let url = Self.libraryURL, let data = try? Data(contentsOf: url),
               let file = try? JSONDecoder().decode(LibraryFile.self, from: data) else { return }
         library = file.library
-        appSongs = file.songs
+        appSongs = file.version == Self.songsVersion ? file.songs : [:]
     }
 
     private func saveLibrary() {
         guard let url = Self.libraryURL, let container = PrivateFileStore.containerURL,
               PrivateFileStore.createDirectory(at: container),
-              let data = try? JSONEncoder().encode(LibraryFile(library: library, songs: appSongs)) else { return }
+              let data = try? JSONEncoder().encode(LibraryFile(library: library, songs: appSongs, version: Self.songsVersion)) else { return }
         PrivateFileStore.write(data, to: url)
     }
 

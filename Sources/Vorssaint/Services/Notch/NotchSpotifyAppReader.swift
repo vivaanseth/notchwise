@@ -279,6 +279,9 @@ enum NotchSpotifyAppReader {
             var album = ""
             var albumID: String?
             var duration: TimeInterval?
+            // The song playing shows bars where its number was; the row's
+            // place in the table, after the header's, says it as well.
+            let place = integer(row, "AXARIARowIndex").map { $0 - 1 }
             // Each cell is one column: the number, the title with its
             // artists, the album, sometimes the date added, the length.
             for cell in children(row) {
@@ -287,19 +290,24 @@ enum NotchSpotifyAppReader {
                 collect(cell, into: &texts, links: &links)
                 let words = texts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && $0 != "," }
                 if let link = links.first(where: { $0.hasPrefix("album/") }) {
-                    album = words.joined(separator: " ")
+                    album = linked(cell, "album/").first ?? words.first ?? ""
                     albumID = link.split(separator: "/").dropFirst().first.map(String.init)
-                } else if links.contains(where: { $0.hasPrefix("artist/") }) || (title == nil && number != nil && !words.isEmpty
-                                                                                  && !words.contains(where: isDuration)) {
+                } else if links.contains(where: { $0.hasPrefix("artist/") }) {
+                    // Badges such as "Music video" sit beside the artists;
+                    // the artists are the ones linked.
                     title = words.first
-                    artists = Array(words.dropFirst()).filter { $0 != "E" && $0 != "Explicit" }
+                    artists = linked(cell, "artist/")
+                } else if title == nil, (number ?? place) != nil, !words.isEmpty, !words.contains(where: isDuration),
+                          Int(words[0]) == nil {
+                    title = words.first
+                    artists = Array(words.dropFirst())
                 } else if number == nil, let first = words.first, let value = Int(first) {
                     number = value
                 } else if let text = words.first(where: isDuration) {
                     duration = seconds(text)
                 }
             }
-            guard let number, let title, let duration else { return nil }
+            guard let number = number ?? place, number > 0, let title, let duration else { return nil }
             let label = string(row, kAXTitleAttribute) ?? string(row, kAXDescriptionAttribute) ?? ""
             return (Song(number: number, title: title, artists: artists.joined(separator: ", "), album: album,
                          albumID: albumID, duration: duration, explicit: label.contains("Explicit")), row)
@@ -366,11 +374,45 @@ enum NotchSpotifyAppReader {
         walk(element, limit: &limit, visit)
     }
 
+    /// The texts of the links in `element` that lead to `prefix`, such as
+    /// a song's artists, each once, in order.
+    private static func linked(_ element: AXUIElement, _ prefix: String) -> [String] {
+        var found: [String] = []
+        walk(element) { inside in
+            var value: AnyObject?
+            guard AXUIElementCopyAttributeValue(inside, kAXURLAttribute as CFString, &value) == .success,
+                  let url = value as? URL else { return true }
+            let path = url.path.hasPrefix("/") ? String(url.path.dropFirst()) : url.path
+            guard path.hasPrefix(prefix) else { return true }
+            var texts: [String] = []
+            var links: [String] = []
+            collect(inside, into: &texts, links: &links)
+            let text = texts.joined().trimmingCharacters(in: .whitespaces)
+            if !text.isEmpty, !found.contains(text) { found.append(text) }
+            return false
+        }
+        return found
+    }
+
+    private static func integer(_ element: AXUIElement, _ attribute: String) -> Int? {
+        var value: AnyObject?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
+        return (value as? NSNumber)?.intValue
+    }
+
     private static func collect(_ element: AXUIElement, depth: Int = 0, into texts: inout [String], links: inout [String]) {
         guard depth < 30 else { return }
-        if let value = string(element, kAXValueAttribute), !value.isEmpty { texts.append(value) }
-        else if let title = string(element, kAXTitleAttribute), !title.isEmpty,
-                string(element, kAXRoleAttribute) != "AXButton" { texts.append(title) }
+        if let value = string(element, kAXValueAttribute), !value.isEmpty {
+            texts.append(value)
+        } else if let title = string(element, kAXTitleAttribute), !title.isEmpty,
+                  string(element, kAXRoleAttribute) != "AXButton" {
+            // A link's title repeats the text inside it; a row's names
+            // what its parts leave out.
+            var inner: [String] = []
+            var innerLinks: [String] = []
+            for child in children(element) { collect(child, depth: depth + 1, into: &inner, links: &innerLinks) }
+            if !inner.joined().contains(title) { texts.append(title) }
+        }
         var value: AnyObject?
         if AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &value) == .success, let url = value as? URL {
             links.append(url.path.hasPrefix("/") ? String(url.path.dropFirst()) : url.path)
