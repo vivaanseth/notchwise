@@ -33,7 +33,10 @@ final class NotchSpotifyService: ObservableObject {
         let id: String
         var name: String
         var image: URL?
-        var uri: String { "spotify:playlist:\(id)" }
+        /// "album" for an album from the library; a playlist otherwise.
+        var kind: String? = nil
+        var uri: String { "spotify:\(kind ?? "playlist"):\(id)" }
+        var isAlbum: Bool { kind == "album" }
         /// Spotify's preview gave no name, as for a private playlist, and none
         /// was given here. Earlier versions kept "Playlist" for it.
         var unnamed: Bool { name.isEmpty || name == "Playlist" }
@@ -68,6 +71,28 @@ final class NotchSpotifyService: ObservableObject {
     /// under Privacy & Security › Automation.
     @Published private(set) var controlDenied = false
 
+    /// Your Library as the Spotify app shows it, private playlists included,
+    /// and the songs read there for playlists Spotify keeps private online.
+    @Published private(set) var library: [NotchSpotifyAppReader.LibraryItem] = []
+    @Published private(set) var appSongs: [String: [NotchSpotifyAppReader.Song]] = [:]
+    /// Covers learnt from Spotify's public pages, by playlist or album.
+    @Published private(set) var covers: [String: URL] = [:]
+    @Published private(set) var importing = false
+    /// The playlist whose songs are being read in the Spotify app.
+    @Published private(set) var reading: String?
+    /// Reading needs Accessibility, as the rest of Notchwise's helpers do.
+    @Published private(set) var needsAccessibility = false
+    /// Spotify was started without Notchwise and can't be read until it
+    /// restarts once; `restarting` while it does.
+    @Published private(set) var needsRestart = false
+    @Published private(set) var restarting = false
+    /// Where the library panel is, kept here so it returns there after the
+    /// player steps aside for a reading.
+    @Published var tab = 0
+    @Published var opened: String?
+    private var lastQuietRead = Date.distantPast
+    private var activation: NSObjectProtocol?
+
     private static let playlistsKey = "notchSpotifyPlaylists"
     private static let spotifyID = "com.spotify.client"
     private var searchTask: Task<Void, Never>?
@@ -75,6 +100,15 @@ final class NotchSpotifyService: ObservableObject {
     private let control = DispatchQueue(label: "notch.spotify.control", qos: .userInitiated)
 
     private init() {
+        loadLibrary()
+        // Whenever the person brings Spotify up, what it shows is read again
+        // quietly, once Notchwise has a library to keep up to date.
+        activation = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == NotchSpotifyAppReader.bundleIdentifier else { return }
+            self?.readQuietly()
+        }
         if let data = UserDefaults.standard.data(forKey: Self.playlistsKey),
            let stored = try? JSONDecoder().decode([Playlist].self, from: data) {
             playlists = stored
@@ -125,7 +159,7 @@ final class NotchSpotifyService: ObservableObject {
 
     private func openSearch(_ text: String) {
         let encoded = text.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? text
-        if let url = URL(string: "spotify:search:\(encoded)") { NSWorkspace.shared.open(url) }
+        if let url = URL(string: "spotify:search:\(encoded)") { NotchSpotifyAppReader.open(url, activates: true) }
     }
 
     // MARK: Playlists
@@ -174,12 +208,14 @@ final class NotchSpotifyService: ObservableObject {
         if case .loaded = pages[playlist.id] { return }
         pages[playlist.id] = .loading
         let id = playlist.id
+        let kind = playlist.kind ?? "playlist"
         Task { [weak self] in
-            let embed = await Self.embed(id)
+            let embed = await Self.embed(id, kind: kind)
             await MainActor.run {
                 guard let self else { return }
                 guard let embed else { self.pages[id] = .unavailable; return }
                 self.pages[id] = .loaded(embed.tracks)
+                if let image = embed.image { self.covers[id] = image }
                 if let index = self.playlists.firstIndex(where: { $0.id == id }) {
                     if self.playlists[index].unnamed, !embed.name.isEmpty { self.playlists[index].name = embed.name }
                     if self.playlists[index].image == nil { self.playlists[index].image = embed.image }
@@ -189,8 +225,8 @@ final class NotchSpotifyService: ObservableObject {
         }
     }
 
-    private static func embed(_ id: String) async -> (name: String, image: URL?, tracks: [PlaylistTrack])? {
-        guard let url = URL(string: "https://open.spotify.com/embed/playlist/\(id)") else { return nil }
+    private static func embed(_ id: String, kind: String = "playlist") async -> (name: String, image: URL?, tracks: [PlaylistTrack])? {
+        guard let url = URL(string: "https://open.spotify.com/embed/\(kind)/\(id)") else { return nil }
         var request = URLRequest(url: url)
         request.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
                          + "Version/17.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
@@ -215,6 +251,207 @@ final class NotchSpotifyService: ObservableObject {
         }
         let cover = ((entity["coverArt"] as? [String: Any])?["sources"] as? [[String: Any]])?.first?["url"] as? String
         return (entity["name"] as? String ?? "", cover.flatMap(URL.init), tracks)
+    }
+
+    // MARK: From the Spotify app
+
+    /// Reads Your Library from the Spotify app, where it is: behind the
+    /// person's windows, started for it when closed.
+    func importLibrary() {
+        guard !importing, ready() else { return }
+        importing = true
+        Task { [weak self] in
+            let items = await self?.readSpotify { NotchSpotifyAppReader.readLibrary() }
+            await MainActor.run {
+                guard let self else { return }
+                self.importing = false
+                if let items, !items.isEmpty {
+                    self.library = items
+                    self.saveLibrary()
+                }
+            }
+        }
+    }
+
+    /// Reads a private playlist's songs from the Spotify app, opened on it
+    /// there without coming forward.
+    func loadSongs(_ playlist: Playlist) {
+        guard reading == nil, ready() else { return }
+        reading = playlist.id
+        let name = library.first { $0.id == playlist.id }?.name ?? (playlist.unnamed ? nil : playlist.name)
+        Task { [weak self] in
+            let page = await self?.readSpotify { NotchSpotifyAppReader.readPage(of: playlist.uri, named: name) }
+            await MainActor.run {
+                guard let self else { return }
+                self.reading = nil
+                guard let page, !page.songs.isEmpty else { return }
+                self.appSongs[playlist.id] = page.songs
+                // A pasted private playlist learns its name there too.
+                if let index = self.playlists.firstIndex(where: { $0.id == playlist.id }),
+                   self.playlists[index].unnamed, !page.title.isEmpty {
+                    self.playlists[index].name = page.title
+                    self.save()
+                }
+                self.saveLibrary()
+            }
+        }
+    }
+
+    /// Whether Notchwise may read the Spotify app: it needs Accessibility.
+    private func ready() -> Bool {
+        needsAccessibility = !Permissions.shared.accessibility
+        return !needsAccessibility
+    }
+
+    /// Restarts Spotify the way Notchwise starts it, so it can be read, the
+    /// song that was playing picked back up where it was; then reads the
+    /// library.
+    func restartSpotify() {
+        guard !restarting else { return }
+        restarting = true
+        control.async { [weak self] in
+            guard let self else { return }
+            let playing = self.nowPlaying()
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).first {
+                app.terminate()
+                for _ in 0..<40 where !app.isTerminated { Thread.sleep(forTimeInterval: 0.25) }
+            }
+            let quit = !Self.spotifyRunning
+            if quit { DispatchQueue.main.sync { NotchSpotifyAppReader.open(activates: false) } }
+            let readable = quit && NotchSpotifyAppReader.waitUntilReadable(timeout: 30)
+            if readable, let playing {
+                // Running is not ready: the app takes a moment to take events.
+                Thread.sleep(forTimeInterval: 1.5)
+                var error: NSDictionary?
+                NSAppleScript(source: """
+                tell application id "com.spotify.client"
+                    play track "\(playing.track)"
+                    delay 0.5
+                    set player position to \(String(format: "%.1f", playing.position))
+                end tell
+                """)?.executeAndReturnError(&error)
+            }
+            DispatchQueue.main.async {
+                self.restarting = false
+                self.needsRestart = !readable
+                if readable { self.importLibrary() }
+            }
+        }
+    }
+
+    /// The song Spotify is playing and how far in, asked over Apple Events;
+    /// nil when paused, or when macOS keeps Notchwise from asking.
+    private func nowPlaying() -> (track: String, position: Double)? {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).first,
+              permission(for: app) == noErr else { return nil }
+        var error: NSDictionary?
+        let result = NSAppleScript(source: """
+        tell application id "com.spotify.client"
+            if player state is playing then return {id of current track, player position}
+            return {}
+        end tell
+        """)?.executeAndReturnError(&error)
+        guard error == nil, let result, result.numberOfItems == 2,
+              let track = result.atIndex(1)?.stringValue, track.hasPrefix("spotify:") else { return nil }
+        return (track, result.atIndex(2)?.doubleValue ?? 0)
+    }
+
+    /// Plays a song read in the Spotify app in its playlist. Spotify's app
+    /// does not say which song a row is, so its album's public page does:
+    /// the song of that title there.
+    func play(_ song: NotchSpotifyAppReader.Song, in playlist: Playlist) {
+        Task { [weak self] in
+            var uri: String?
+            if let albumID = song.albumID, let album = await Self.embed(albumID, kind: "album") {
+                let title = song.title.lowercased()
+                uri = (album.tracks.first { $0.title.lowercased() == title }
+                       ?? album.tracks.first { $0.title.lowercased().hasPrefix(title) || title.hasPrefix($0.title.lowercased()) })?.id
+            }
+            await MainActor.run {
+                guard let self else { return }
+                if let uri {
+                    self.send("""
+                    tell application id "com.spotify.client"
+                        play track "\(uri)" in context "\(playlist.uri)"
+                    end tell
+                    """, opening: playlist.uri)
+                } else {
+                    self.play(playlist)
+                }
+            }
+        }
+    }
+
+    /// The library's playlists and albums as the panel lists them.
+    func playlist(for item: NotchSpotifyAppReader.LibraryItem) -> Playlist {
+        Playlist(id: item.id, name: item.name, image: covers[item.id], kind: item.kind == .album ? "album" : nil)
+    }
+
+    /// With Spotify brought up by the person, its library and the playlist it
+    /// shows are read again, without moving anything.
+    private func readQuietly() {
+        guard !library.isEmpty, !importing, reading == nil, !restarting, Permissions.shared.accessibility,
+              Date().timeIntervalSince(lastQuietRead) > 60 else { return }
+        lastQuietRead = Date()
+        let names = Dictionary(library.filter { $0.kind == .playlist }.map { ($0.name, $0.id) }, uniquingKeysWith: { first, _ in first })
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.5) { [weak self] in
+            guard NotchSpotifyAppReader.isReadable else { return }
+            let items = NotchSpotifyAppReader.readLibrary()
+            let page = NotchSpotifyAppReader.readPage()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let items, !items.isEmpty { self.library = items }
+                if let page, let id = names[page.title] { self.appSongs[id] = page.songs }
+                self.saveLibrary()
+            }
+        }
+    }
+
+    /// Runs `read` against the Spotify app where it is. Closed, Spotify is
+    /// started for it behind the person's windows, and hidden again after;
+    /// hidden, it is shown behind them for the moment, its page only
+    /// updating on screen. Started by the person, Spotify can't be read
+    /// until it restarts the Notchwise way, which the panel offers.
+    private func readSpotify<T>(_ read: @escaping () -> T?) async -> T? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                var started = false
+                if !NotchSpotifyAppReader.isRunning {
+                    DispatchQueue.main.sync { NotchSpotifyAppReader.open(activates: false) }
+                    started = true
+                }
+                let readable = NotchSpotifyAppReader.waitUntilReadable(timeout: started ? 30 : 2)
+                DispatchQueue.main.async { self?.needsRestart = !readable && NotchSpotifyAppReader.isRunning }
+                guard readable else { continuation.resume(returning: nil); return }
+                let hidden = NotchSpotifyAppReader.showIfHidden()
+                let result = read()
+                if hidden || started { NotchSpotifyAppReader.hide() }
+                continuation.resume(returning: result)
+            }
+        }
+    }
+
+    private struct LibraryFile: Codable {
+        var library: [NotchSpotifyAppReader.LibraryItem]
+        var songs: [String: [NotchSpotifyAppReader.Song]]
+    }
+
+    private static var libraryURL: URL? {
+        PrivateFileStore.containerURL?.appendingPathComponent("spotify-library.json")
+    }
+
+    private func loadLibrary() {
+        guard let url = Self.libraryURL, let data = try? Data(contentsOf: url),
+              let file = try? JSONDecoder().decode(LibraryFile.self, from: data) else { return }
+        library = file.library
+        appSongs = file.songs
+    }
+
+    private func saveLibrary() {
+        guard let url = Self.libraryURL, let container = PrivateFileStore.containerURL,
+              PrivateFileStore.createDirectory(at: container),
+              let data = try? JSONEncoder().encode(LibraryFile(library: library, songs: appSongs)) else { return }
+        PrivateFileStore.write(data, to: url)
     }
 
     func rename(_ playlist: Playlist, to name: String) {
@@ -272,18 +509,14 @@ final class NotchSpotifyService: ObservableObject {
         control.async { [weak self] in
             guard let self else { return }
             if !Self.spotifyRunning {
-                DispatchQueue.main.async { Self.open(uri) }
+                // Started readable, so its library can be read later.
+                DispatchQueue.main.async { NotchSpotifyAppReader.open(URL(string: uri), activates: false) }
                 for _ in 0..<40 where !Self.spotifyRunning { Thread.sleep(forTimeInterval: 0.25) }
                 // Running is not ready: the app takes a moment to take events.
                 Thread.sleep(forTimeInterval: 1.5)
             }
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.spotifyID).first else { return }
-            let address = NSAppleEventDescriptor(processIdentifier: app.processIdentifier)
-            var status = AEDeterminePermissionToAutomateTarget(address.aeDesc, typeWildCard, typeWildCard, false)
-            if status == OSStatus(errAEEventWouldRequireUserConsent) {
-                DispatchQueue.main.sync { NotchLockScreenService.shared.endPreview() }
-                status = AEDeterminePermissionToAutomateTarget(address.aeDesc, typeWildCard, typeWildCard, true)
-            }
+            let status = self.permission(for: app)
             var error: NSDictionary?
             if status == noErr { NSAppleScript(source: script)?.executeAndReturnError(&error) }
             let played = status == noErr && error == nil
@@ -296,12 +529,25 @@ final class NotchSpotifyService: ObservableObject {
         }
     }
 
+    /// Whether macOS lets Notchwise send Spotify Apple Events, asking the
+    /// first time with the full-screen player stepped aside so the question
+    /// is seen. Called off the main thread.
+    private func permission(for app: NSRunningApplication) -> OSStatus {
+        let address = NSAppleEventDescriptor(processIdentifier: app.processIdentifier)
+        var status = AEDeterminePermissionToAutomateTarget(address.aeDesc, typeWildCard, typeWildCard, false)
+        if status == OSStatus(errAEEventWouldRequireUserConsent) {
+            DispatchQueue.main.sync { NotchLockScreenService.shared.endPreview() }
+            status = AEDeterminePermissionToAutomateTarget(address.aeDesc, typeWildCard, typeWildCard, true)
+        }
+        return status
+    }
+
     private static var spotifyRunning: Bool {
         !NSRunningApplication.runningApplications(withBundleIdentifier: spotifyID).isEmpty
     }
 
     private static func open(_ uri: String) {
-        if let url = URL(string: uri) { NSWorkspace.shared.open(url) }
+        if let url = URL(string: uri) { NotchSpotifyAppReader.open(url, activates: true) }
     }
 
     private func save() {

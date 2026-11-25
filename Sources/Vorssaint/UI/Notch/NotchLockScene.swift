@@ -1076,14 +1076,11 @@ struct NotchSpotifyLibraryPanel: View {
     let screenSize: CGSize
     @ObservedObject private var spotify = NotchSpotifyService.shared
     @ObservedObject private var l10n = L10n.shared
-    @State private var tab = 0
     @State private var query = ""
     @State private var link = ""
     /// The playlist being renamed, and the name typed so far.
     @State private var renaming: String?
     @State private var draft = ""
-    /// The playlist whose page is open.
-    @State private var opened: String?
     @ObservedObject private var music = NotchMusicService.shared
 
     private var text: NotchExtrasStrings { FeatureStrings.notchExtras(l10n.language) }
@@ -1098,7 +1095,7 @@ struct NotchSpotifyLibraryPanel: View {
                     tabButton(text.playlists, symbol: "music.note.list", index: 1)
                     Spacer()
                 }
-                if tab == 0 { search } else { playlists }
+                if spotify.tab == 0 { search } else { playlists }
             }
             .padding(18)
         }
@@ -1126,12 +1123,133 @@ struct NotchSpotifyLibraryPanel: View {
     }
 
     @ViewBuilder private var playlists: some View {
-        if let id = opened, let playlist = spotify.playlists.first(where: { $0.id == id }) {
+        if let id = spotify.opened, let playlist = openedPlaylist(id) {
             page(playlist)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
         } else {
             playlistList
                 .transition(.move(edge: .leading).combined(with: .opacity))
+        }
+    }
+
+    /// An open page's playlist: one added by link, or from the library.
+    private func openedPlaylist(_ id: String) -> NotchSpotifyService.Playlist? {
+        spotify.playlists.first { $0.id == id } ?? spotify.library.first { $0.id == id }.map(spotify.playlist(for:))
+    }
+
+    private func open(_ playlist: NotchSpotifyService.Playlist) {
+        withAnimation(.snappy(duration: 0.3)) { spotify.opened = playlist.id }
+        spotify.load(playlist)
+    }
+
+    /// What keeps Notchwise from reading the Spotify app, and the way past
+    /// it: Accessibility, or a Spotify started without Notchwise, which has
+    /// to restart once.
+    @ViewBuilder private var spotifyNotices: some View {
+        if spotify.needsAccessibility {
+            HStack(spacing: 8) {
+                Text(text.spotifyAccessibilityHint)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button(text.openSettings) {
+                    NotchLockScreenService.shared.endPreview()
+                    Permissions.shared.openAccessibilitySettings()
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .buttonStyle(.borderless)
+            }
+        }
+        if spotify.needsRestart || spotify.restarting {
+            HStack(spacing: 10) {
+                Text(text.restartSpotifyHint)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button { spotify.restartSpotify() } label: {
+                    HStack(spacing: 5) {
+                        if spotify.restarting { ProgressView().controlSize(.mini) }
+                        Text(text.restartSpotify)
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Color.green, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(spotify.restarting)
+            }
+            .padding(10)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    /// Your Library from the Spotify app: once imported, every playlist and
+    /// album in it, private ones too; before, the way to bring it in.
+    @ViewBuilder private var librarySection: some View {
+        HStack(spacing: 6) {
+            Text(text.yourLibrary)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.55))
+            Spacer(minLength: 0)
+            if !spotify.library.isEmpty {
+                Button { spotify.importLibrary() } label: {
+                    Group {
+                        if spotify.importing { ProgressView().controlSize(.mini) } else { Image(systemName: "arrow.clockwise") }
+                    }
+                    .frame(width: 24, height: 24)
+                }
+                .buttonStyle(NotchButtonStyle(cornerRadius: 12))
+                .help(text.importLibrary)
+            }
+        }
+        .padding(.top, 2)
+        spotifyNotices
+        if spotify.library.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(text.importLibraryHint)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { spotify.importLibrary() } label: {
+                    HStack(spacing: 6) {
+                        if spotify.importing { ProgressView().controlSize(.small) }
+                        Label(spotify.importing ? text.readingSpotify : text.importLibrary, systemImage: "square.and.arrow.down")
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 14)
+                    .frame(height: 30)
+                    .background(Color.green, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(spotify.importing)
+            }
+            .padding(.vertical, 4)
+        } else {
+            ForEach(spotify.library) { item in
+                let playlist = spotify.playlist(for: item)
+                HStack(spacing: 6) {
+                    Button { open(playlist) } label: {
+                        HStack(spacing: 0) {
+                            row(image: spotify.covers[item.id], title: item.name, subtitle: item.detail)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.4))
+                                .padding(.trailing, 6)
+                        }
+                    }
+                    .buttonStyle(NotchButtonStyle(cornerRadius: 10))
+                    Button { spotify.play(playlist) } label: {
+                        Image(systemName: "play.fill").frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(NotchButtonStyle(cornerRadius: 14))
+                    .help(FeatureStrings.radialMenu(l10n.language).mediaPlayPause)
+                }
+            }
         }
     }
 
@@ -1170,8 +1288,16 @@ struct NotchSpotifyLibraryPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 4) {
-                    ForEach(spotify.playlists) { playlist in
+                VStack(alignment: .leading, spacing: 4) {
+                    librarySection
+                    let added = spotify.playlists.filter { playlist in !spotify.library.contains { $0.id == playlist.id } }
+                    if !added.isEmpty {
+                        Text(text.playlists)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .padding(.top, 8)
+                    }
+                    ForEach(added) { playlist in
                         if renaming == playlist.id {
                             field(symbol: "pencil", prompt: text.privatePlaylist, text: $draft, busy: false)
                                 .onSubmit {
@@ -1181,10 +1307,7 @@ struct NotchSpotifyLibraryPanel: View {
                                 .onExitCommand { renaming = nil }
                         } else {
                             HStack(spacing: 6) {
-                                Button {
-                                    withAnimation(.snappy(duration: 0.3)) { opened = playlist.id }
-                                    spotify.load(playlist)
-                                } label: {
+                                Button { open(playlist) } label: {
                                     HStack(spacing: 0) {
                                         row(image: playlist.image, title: playlist.unnamed ? text.privatePlaylist : playlist.name,
                                             subtitle: "Spotify")
@@ -1220,20 +1343,26 @@ struct NotchSpotifyLibraryPanel: View {
     /// shuffle and open in Spotify, and its songs, the one playing lit.
     private func page(_ playlist: NotchSpotifyService.Playlist) -> some View {
         let state = spotify.pages[playlist.id] ?? .loading
-        let tracks: [NotchSpotifyService.PlaylistTrack] = if case .loaded(let tracks) = state { tracks } else { [] }
+        let online: [NotchSpotifyService.PlaylistTrack] = if case .loaded(let tracks) = state { tracks } else { [] }
+        // A private playlist's songs, as last read in the Spotify app.
+        let saved = spotify.appSongs[playlist.id] ?? []
+        let tracks = online.isEmpty ? saved.map {
+            NotchSpotifyService.PlaylistTrack(id: "app:\($0.number)", title: $0.title, artists: $0.artists,
+                                              duration: $0.duration, explicit: $0.explicit, playable: true)
+        } : online
         let playing = music.playback
         return VStack(alignment: .leading, spacing: 12) {
-            Button { withAnimation(.snappy(duration: 0.3)) { opened = nil } } label: {
+            Button { withAnimation(.snappy(duration: 0.3)) { spotify.opened = nil } } label: {
                 Label(text.playlists, systemImage: "chevron.left")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.75))
             }
             .buttonStyle(.plain)
             HStack(alignment: .bottom, spacing: 14) {
-                AsyncImage(url: playlist.image) { picture in
+                AsyncImage(url: playlist.image ?? spotify.covers[playlist.id]) { picture in
                     picture.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
-                    Color.white.opacity(0.1).overlay(Image(systemName: "music.note.list").font(.system(size: 22))
+                    Color.white.opacity(0.1).overlay(Image(systemName: playlist.isAlbum ? "square.stack" : "music.note.list").font(.system(size: 22))
                         .foregroundStyle(.white.opacity(0.4)))
                 }
                 .frame(width: 84, height: 84)
@@ -1273,17 +1402,32 @@ struct NotchSpotifyLibraryPanel: View {
             switch state {
             case .loading:
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 60)
-            case .unavailable:
-                Text(text.privatePlaylistTracks)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.6))
-                    .fixedSize(horizontal: false, vertical: true)
-            case .loaded:
+            case .unavailable where tracks.isEmpty:
+                // Private online: the Spotify app can still say.
+                VStack(alignment: .leading, spacing: 10) {
+                    spotifyNotices
+                    Text(text.loadSongsHint)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.6))
+                        .fixedSize(horizontal: false, vertical: true)
+                    loadButton(playlist, prominent: true)
+                }
+            case .unavailable, .loaded:
+                if online.isEmpty {
+                    spotifyNotices
+                    loadButton(playlist, prominent: false)
+                }
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 2) {
                         ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
                             let current = playing?.track.title == track.title
-                            Button { spotify.play(track, in: playlist) } label: {
+                            Button {
+                                if let song = saved.first(where: { "app:\($0.number)" == track.id }), online.isEmpty {
+                                    spotify.play(song, in: playlist)
+                                } else {
+                                    spotify.play(track, in: playlist)
+                                }
+                            } label: {
                                 trackRow(track, number: index + 1, current: current, playing: current && playing?.isPlaying == true)
                             }
                             .buttonStyle(NotchButtonStyle(cornerRadius: 8))
@@ -1296,6 +1440,25 @@ struct NotchSpotifyLibraryPanel: View {
             }
         }
         .onAppear { spotify.load(playlist) }
+    }
+
+    /// Reads the playlist's songs in the Spotify app: large before any are
+    /// known, small over a list read before, to read it again.
+    private func loadButton(_ playlist: NotchSpotifyService.Playlist, prominent: Bool) -> some View {
+        let busy = spotify.reading == playlist.id
+        return Button { spotify.loadSongs(playlist) } label: {
+            HStack(spacing: 6) {
+                if busy { ProgressView().controlSize(prominent ? .small : .mini) }
+                Label(busy ? text.readingSpotify : text.loadSongs, systemImage: prominent ? "square.and.arrow.down" : "arrow.clockwise")
+            }
+            .font(.system(size: prominent ? 12 : 11, weight: .semibold))
+            .foregroundStyle(prominent ? Color.black : .white.opacity(0.7))
+            .padding(.horizontal, prominent ? 14 : 0)
+            .frame(height: prominent ? 30 : 20)
+            .background(prominent ? AnyShapeStyle(Color.green) : AnyShapeStyle(Color.clear), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(spotify.reading != nil)
     }
 
     private func trackRow(_ track: NotchSpotifyService.PlaylistTrack, number: Int, current: Bool, playing: Bool) -> some View {
@@ -1367,12 +1530,12 @@ struct NotchSpotifyLibraryPanel: View {
     }
 
     private func tabButton(_ title: String, symbol: String, index: Int) -> some View {
-        Button { tab = index } label: {
+        Button { spotify.tab = index } label: {
             Label(title, systemImage: symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 12)
                 .frame(height: 28)
-                .background(.white.opacity(tab == index ? 0.2 : 0.06), in: Capsule())
+                .background(.white.opacity(spotify.tab == index ? 0.2 : 0.06), in: Capsule())
         }
         .buttonStyle(.plain)
     }
