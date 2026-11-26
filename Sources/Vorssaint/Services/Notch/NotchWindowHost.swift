@@ -1077,6 +1077,10 @@ private final class NotchCanvas: NSView {
     private var outlineColor = NSColor.white
     /// The glass rim, while what is behind the island is dark.
     private var rimEnabled = false
+    /// Light caught inside the bottom of the glass with the rim: a soft band,
+    /// brightest at its middle, under the island's own edge.
+    private let sheen = CAGradientLayer()
+    private let sheenFade = CAGradientLayer()
     private let contentVisibility = CALayer()
     /// The companion beside the camera while it steps into a notice or back
     /// out, kept out of the content, which fades, blurs and grows as it
@@ -1128,6 +1132,15 @@ private final class NotchCanvas: NSView {
         edgeMask.frame = CGRect(x: -10_000, y: Self.outlineTopGap, width: 20_000, height: 20_000)
         edge.mask = edgeMask
         layer?.addSublayer(edge)
+        sheen.colors = [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.withAlphaComponent(0.09).cgColor]
+        sheenFade.startPoint = CGPoint(x: 0, y: 0.5)
+        sheenFade.endPoint = CGPoint(x: 1, y: 0.5)
+        sheenFade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+        sheenFade.locations = [0.04, 0.3, 0.7, 0.96]
+        sheen.mask = sheenFade
+        sheen.zPosition = 1
+        sheen.isHidden = true
+        layer?.addSublayer(sheen)
         contentVisibility.name = "notch.contentVisibility"
         contentVisibility.backgroundColor = NSColor.black.cgColor
         contentVisibility.opacity = 1
@@ -1159,11 +1172,12 @@ private final class NotchCanvas: NSView {
         let color: CGColor
         let lineWidth: CGFloat
         let opacity: Float
+        layoutSheen()
         if showsRim {
             // Half the stroke falls outside the silhouette, which clips it,
-            // so a point and a half draws three quarters of one.
-            color = NSColor.white.withAlphaComponent(increasedContrast ? 0.6 : 0.38).cgColor
-            lineWidth = 1.5
+            // so two points draw one.
+            color = NSColor.white.withAlphaComponent(increasedContrast ? 0.6 : 0.4).cgColor
+            lineWidth = 2
             opacity = 1
         } else {
             color = (increasedContrast ? NSColor.white : outlineColor).withAlphaComponent(
@@ -1196,36 +1210,65 @@ private final class NotchCanvas: NSView {
     /// The outline, when on, says more than the rim and takes its place.
     private var showsRim: Bool { rimEnabled && !outlineEnabled }
 
-    /// The rim is lit from below, like the edge of a pane of glass: clear
-    /// where the island meets the top of the screen, faint a few points down,
-    /// full from near its bottom, so its curve there is brightest. A capsule
-    /// floats clear of the edge, so its top shows too, dimly. The outline
-    /// keeps an even line.
+    /// The rim is lit from below the island's middle, like the edge of a
+    /// pane of glass catching light: brightest along the middle of its
+    /// bottom, fading toward the corners and up the sides, so it never reads
+    /// as an outline. The outline keeps an even line, open at the top where
+    /// the island hangs from the screen.
     private func layoutEdgeMask() {
-        let top: CGFloat = floatingGap == nil ? Self.outlineTopGap : -10_000
-        let height: CGFloat = 20_000
-        let frame = CGRect(x: -10_000, y: top, width: 20_000, height: height)
+        let box = edge.path?.boundingBoxOfPath ?? .null
+        let frame: CGRect
         let colors: [CGColor]
         let locations: [NSNumber]?
-        if showsRim {
-            let islandTop = (floatingGap ?? 0) - top
-            let island = max(silhouetteSize.height, 24)
-            func at(_ y: CGFloat) -> NSNumber { NSNumber(value: Double(min(1, max(0, y / height)))) }
-            colors = [NSColor.black.withAlphaComponent(floatingGap == nil ? 0 : 0.3).cgColor,
-                      NSColor.black.withAlphaComponent(0.35).cgColor, NSColor.black.cgColor, NSColor.black.cgColor]
-            locations = [at(islandTop), at(islandTop + 6), at(islandTop + island * 0.85), 1]
+        let type: CAGradientLayerType
+        var start = CGPoint(x: 0.5, y: 0)
+        var end = CGPoint(x: 0.5, y: 1)
+        if showsRim, !box.isNull, box.width > 0 {
+            // A capsule's top is lit too, faintly, by the same light.
+            let top = floatingGap == nil ? Self.outlineTopGap : box.minY - 2
+            frame = CGRect(x: box.minX, y: top, width: box.width, height: box.maxY + 10 - top)
+            let centre = (box.maxY - top) / frame.height
+            start = CGPoint(x: 0.5, y: centre)
+            end = CGPoint(x: 1.05, y: centre + 1.2)
+            type = .radial
+            colors = [NSColor.black.cgColor, NSColor.black.withAlphaComponent(0.55).cgColor, NSColor.clear.cgColor]
+            locations = [0, 0.5, 1]
         } else {
+            frame = CGRect(x: -10_000, y: floatingGap == nil ? Self.outlineTopGap : -10_000, width: 20_000, height: 20_000)
+            type = .axial
             colors = [NSColor.black.cgColor, NSColor.black.cgColor]
             locations = nil
         }
-        let changed = edgeMask.frame != frame || edgeMask.locations != locations
-            || (edgeMask.colors as? [CGColor]) != colors
+        let changed = edgeMask.frame != frame || edgeMask.locations != locations || edgeMask.type != type
+            || edgeMask.startPoint != start || edgeMask.endPoint != end || (edgeMask.colors as? [CGColor]) != colors
         guard changed else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         edgeMask.frame = frame
+        edgeMask.type = type
+        edgeMask.startPoint = start
+        edgeMask.endPoint = end
         edgeMask.colors = colors
         edgeMask.locations = locations
+        CATransaction.commit()
+    }
+
+    /// The sheen along the inside of the island's bottom, while the rim
+    /// shows and the island is still: as the shape grows or shrinks it would
+    /// hang where the bottom is headed, so it waits for it there.
+    private func layoutSheen() {
+        let box = edge.path?.boundingBoxOfPath ?? .null
+        let still = silhouette.animation(forKey: Self.motionKey) == nil
+        let shows = showsRim && still && !box.isNull && box.width > 0
+        let height: CGFloat = 9
+        let frame = shows ? CGRect(x: edge.frame.minX + box.minX, y: edge.frame.minY + box.maxY - height,
+                                   width: box.width, height: height) : sheen.frame
+        guard sheen.isHidden == shows || sheen.frame != frame else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sheen.isHidden = !shows
+        sheen.frame = frame
+        sheenFade.frame = sheen.bounds
         CATransaction.commit()
     }
 
@@ -1465,11 +1508,13 @@ private final class NotchCanvas: NSView {
             borderAnimation.delegate = nil
             edge.add(borderAnimation, forKey: Self.motionKey)
         }
+        layoutSheen()
     }
     func stopMotion() {
         motionTimeline = nil
         silhouette.removeAnimation(forKey: Self.motionKey)
         edge.removeAnimation(forKey: Self.motionKey)
+        layoutSheen()
         backdropDisplayLink?.invalidate()
         backdropDisplayLink = nil
     }
