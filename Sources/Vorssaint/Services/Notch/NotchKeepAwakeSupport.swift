@@ -4,8 +4,8 @@
 import AppKit
 
 /// A running Keep Awake session as a live activity of the closed island, for
-/// those who turn it on. With the island standing in for the menu bar glyph,
-/// it is the one sign left that the Mac is being kept awake.
+/// those who turn it on, and always while the island stands in for the menu
+/// bar icon: it is then the one sign left that the Mac is being kept awake.
 enum NotchKeepAwakeSupport {
     /// The mark of the island's Keep Awake tile, filled as the active tile is.
     static let symbol = "cup.and.saucer.fill"
@@ -14,7 +14,8 @@ enum NotchKeepAwakeSupport {
 
     static func showsActivity(in defaults: UserDefaults = .standard) -> Bool {
         NotchSupport.isEnabled(in: defaults) && AppFeature.keepAwake.isAvailable(in: defaults)
-            && defaults.bool(forKey: DefaultsKey.notchKeepAwakeActivity)
+            && (defaults.bool(forKey: DefaultsKey.notchKeepAwakeActivity)
+                || NotchStatusSupport.showsActivity(in: defaults))
     }
 
     /// Whole minutes left, rounded up: a new half-hour session reads 30m, and

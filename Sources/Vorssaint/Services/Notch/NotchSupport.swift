@@ -880,6 +880,8 @@ enum NotchMusicStripLayout {
 
 enum NotchCompactActivity: String, Identifiable {
     case voice, timer, watch, downloads, agents, calendar, music, keepAwake
+    /// What the menu bar icon says while it is out of the bar.
+    case status
 
     var id: String { rawValue }
 
@@ -893,6 +895,7 @@ enum NotchCompactActivity: String, Identifiable {
         case .calendar: return FeatureStrings.notchCalendar(language).title
         case .music: return FeatureStrings.notch(language).music
         case .keepAwake: return Strings.localized(language).keepAwakeTitle
+        case .status: return AppInfo.name
         }
     }
 
@@ -906,7 +909,7 @@ enum NotchCompactActivity: String, Identifiable {
         case .agents: return .agents
         case .calendar: return .calendar
         case .music: return .music
-        case .keepAwake: return .controls
+        case .keepAwake, .status: return .controls
         }
     }
 
@@ -1214,6 +1217,12 @@ enum NotchCapsuleLayout {
         let right = reading.map { width(NotchAgentSupport.readingShape($0), font: readingFont) }
             ?? NotchKeepAwakeSupport.symbolWidth(NotchKeepAwakeSupport.openSymbol, size: readingFont.pointSize) + air
         return surface(content: cup + spacing + right, maximum: Maximum.activity, geometry: geometry)
+    }
+
+    /// The menu bar icon's marks, each in the slot other marks take.
+    static func statusSurface(count: Int, geometry: NotchGeometry) -> CGSize {
+        let count = CGFloat(max(1, count))
+        return surface(content: count * symbolWidth + (count - 1) * spacing, maximum: Maximum.activity, geometry: geometry)
     }
 
     /// Working agents' marks and the reading the person chose.
@@ -1879,12 +1888,15 @@ enum NotchSupport {
     /// music plays, and it only says that the Mac stays awake. A watch
     /// follows the timer: the person started both and is waiting on them.
     /// The assistant at work comes first: it is the island's main job.
+    /// The icon's marks, a muted microphone or an update, come after music,
+    /// which a microphone muted all day would otherwise keep out of sight,
+    /// and before Keep Awake, which says less.
     static func compactActivities(timer: Bool, watch: Bool = false, downloads: Bool, agents: Bool,
                                   calendar: Bool, music: Bool, keepAwake: Bool = false,
-                                  voice: Bool = false) -> [NotchCompactActivity] {
+                                  voice: Bool = false, status: Bool = false) -> [NotchCompactActivity] {
         let candidates: [(Bool, NotchCompactActivity)] = [
             (voice, .voice), (timer, .timer), (watch, .watch), (downloads, .downloads), (agents, .agents),
-            (calendar, .calendar), (music, .music), (keepAwake, .keepAwake)
+            (calendar, .calendar), (music, .music), (status, .status), (keepAwake, .keepAwake)
         ]
         return candidates.compactMap { $0.0 ? $0.1 : nil }
     }

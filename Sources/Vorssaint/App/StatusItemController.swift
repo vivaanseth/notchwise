@@ -364,8 +364,10 @@ final class StatusItemController {
         let optionEnabled = defaults.bool(forKey: DefaultsKey.menuBarHideIconWithMetrics)
         let separateMetrics = defaults.bool(forKey: DefaultsKey.menuBarSeparateMetrics)
         let signal = updateAvailable || micBadgeActive
+        // The island says what the icon would, an update or a muted
+        // microphone included, so standing in, it keeps the icon away.
         let islandHides = MenuBarSpacingSupport.islandHidesStatusIcon(
-            in: defaults, hiddenInFullscreen: islandHiddenInFullscreen) && !signal
+            in: defaults, hiddenInFullscreen: islandHiddenInFullscreen)
         let hidden = islandHides || MenuBarSpacingSupport.shouldHideStatusIcon(
             optionEnabled: optionEnabled,
             separateMetrics: separateMetrics,

@@ -11,6 +11,7 @@ struct NotchView: View {
     @ObservedObject private var launcher = QuickLauncherService.shared
     @ObservedObject private var updates = UpdateService.shared
     @AppStorage(DefaultsKey.notchLiquidGlassEnabled) private var glass = false
+    @AppStorage(DefaultsKey.notchHidesMenuBarIcon) private var hidesMenuBarIcon = false
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -248,6 +249,7 @@ struct NotchView: View {
             case .calendar: NotchCapsuleCalendarStrip(service: service, size: size)
             case .music: NotchCapsuleMusicStrip(service: service, size: size, interactive: true)
             case .keepAwake: NotchCapsuleKeepAwakeStrip(service: service, size: size)
+            case .status: NotchCapsuleStatusStrip(service: service, size: size)
             }
         } else {
             // Handed down, the wings stay as they were drawn while a strip
@@ -263,6 +265,7 @@ struct NotchView: View {
             case .calendar: NotchCalendarStrip(service: service, displayGeometry: geometry)
             case .music: NotchMusicStrip(service: service, displayGeometry: geometry, interactive: true)
             case .keepAwake: NotchKeepAwakeStrip(service: service, displayGeometry: geometry)
+            case .status: NotchStatusStrip(service: service, displayGeometry: geometry)
             }
         }
     }
@@ -474,6 +477,20 @@ struct NotchView: View {
         Button(action: service.openSettings) {
             Label(l10n.s.menuSettings, systemImage: "gearshape")
         }
+        // What the menu bar icon's clicks reach, so the island can stand in
+        // for it; its full menu is behind its glyph on the home.
+        Button { service.openAppPanel() } label: {
+            Label(FeatureStrings.notchHub(l10n.language).allControls, systemImage: "bubble.middle.top")
+        }
+        if AppFeature.keepAwake.isAvailable {
+            Button { KeepAwakeManager.shared.toggle() } label: {
+                Label(KeepAwakeManager.shared.isActive ? l10n.s.menuDisableAwake : l10n.s.menuEnableAwake,
+                      systemImage: "cup.and.saucer")
+            }
+        }
+        Toggle(isOn: $hidesMenuBarIcon) {
+            Label(FeatureStrings.notchEditor(l10n.language).hideMenuBarIcon, systemImage: "menubar.rectangle")
+        }
         // An offer the row has no room for still reaches the island.
         if updateOffered {
             Button(action: service.showUpdate) {
@@ -483,6 +500,9 @@ struct NotchView: View {
         Divider()
         Button(action: service.collapse) {
             Label(text.collapse, systemImage: "chevron.up")
+        }
+        Button { NSApp.terminate(nil) } label: {
+            Label(l10n.s.menuQuit, systemImage: "power")
         }
     }
 

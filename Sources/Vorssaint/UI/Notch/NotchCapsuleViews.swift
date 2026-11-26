@@ -429,7 +429,7 @@ private struct NotchCapsuleCompanionMark: View {
                     NotchCapsuleCalendarStrip.clockMark(countdown, now: context.date)
                 }
             }
-        case .timer, .keepAwake, .watch, .voice:
+        case .timer, .keepAwake, .watch, .voice, .status:
             EmptyView()
         }
     }
@@ -715,6 +715,38 @@ struct NotchCapsuleKeepAwakeStrip: View {
         .accessibilityValue(NotchKeepAwakeStrip.status(end: end, language: l10n.language))
         .accessibilityHint(FeatureStrings.notch(l10n.language).open)
         .accessibilityIdentifier("notch.keepAwake")
+    }
+}
+
+/// What the menu bar icon says while it is out of the bar: the slashed
+/// microphone in red while it is muted, then the update arrow while one is
+/// ready, each in the slot other marks take.
+struct NotchCapsuleStatusStrip: View {
+    @ObservedObject var service: NotchService
+    let size: CGSize
+    /// Another display's capsule, when the island shows on every display.
+    var displayGeometry: NotchGeometry? = nil
+    @ObservedObject private var microphone = MicMuteService.shared
+    @ObservedObject private var updates = UpdateService.shared
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let signals = service.statusSignals
+        NotchCapsuleRow(size: size, geometry: displayGeometry ?? service.geometry) {
+            HStack(spacing: CapsuleLayout.spacing) {
+                ForEach(signals, id: \.self) { signal in
+                    Image(systemName: signal.symbol)
+                        .font(.system(size: CapsuleLayout.symbolSize, weight: .medium))
+                        .foregroundStyle(NotchStatusStrip.tint(signal))
+                        .frame(width: CapsuleLayout.symbolWidth)
+                        .capsuleCentred(signal.symbol)
+                }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(NotchStatusStrip.label(signals, language: l10n.language))
+        .accessibilityHint(FeatureStrings.notch(l10n.language).open)
+        .accessibilityIdentifier("notch.status")
     }
 }
 

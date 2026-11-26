@@ -576,6 +576,16 @@ final class NotchService: ObservableObject {
         NotchKeepAwakeSupport.showsActivity() && KeepAwakeManager.shared.isActive
     }
 
+    /// The menu bar icon's marks, shown by the island while the icon is out.
+    var statusSignals: [NotchStatusSupport.Signal] {
+        guard NotchStatusSupport.showsActivity() else { return [] }
+        let updateReady: Bool
+        if case .available = UpdateService.shared.state { updateReady = true } else { updateReady = false }
+        return NotchStatusSupport.signals(muted: MicMuteService.shared.isMuted, updateReady: updateReady)
+    }
+
+    var hasStatusActivity: Bool { !statusSignals.isEmpty }
+
     /// The idle island grown under the pointer, which then offers the
     /// assistant a click away, as VoiceOS's idle notch did.
     var voiceAskShows: Bool {
@@ -682,7 +692,7 @@ final class NotchService: ObservableObject {
         NotchSupport.compactActivities(timer: hasTimerActivity, watch: hasWatchActivity, downloads: hasDownloadActivity,
                                       agents: hasAgentActivity, calendar: hasCalendarActivity,
                                       music: hasMusicActivity, keepAwake: hasKeepAwakeActivity,
-                                      voice: hasVoiceActivity)
+                                      voice: hasVoiceActivity, status: hasStatusActivity)
     }
 
     var showsCompactActivityPicker: Bool {
@@ -808,6 +818,8 @@ final class NotchService: ObservableObject {
                                                     paired: companion != nil)
         // Its reading is a countdown like the timer's, so it takes the timer's wings.
         case .keepAwake: return geometry.compactTimerGeometry(showsDownloads: false, wing: keepAwakeStripWing(in: geometry))
+        // A mark each side of the camera, as wide as the widest mark.
+        case .status: return geometry.compactTimerGeometry(showsDownloads: false, wing: NotchStatusSupport.stripWing(in: geometry))
         // The Jarvis mark on one side and the level or the dots on the other.
         case .voice: return geometry.compactTimerGeometry(showsDownloads: false, wing: 44)
         default: return geometry
@@ -1243,6 +1255,8 @@ final class NotchService: ObservableObject {
             return layout.keepAwakeSurface(reading: reading, geometry: geometry)
         case .voice:
             return layout.voiceSurface(reading: (VOIslandBridge.activity ?? .thinking).reading, geometry: geometry)
+        case .status:
+            return layout.statusSurface(count: statusSignals.count, geometry: geometry)
         }
     }
 
@@ -1337,7 +1351,7 @@ final class NotchService: ObservableObject {
         scheduleHello()
         let signature = NotchEvent.allCases.map { String(NotchSupport.routes($0)) }.joined()
             + NotchSupport.idleContent().rawValue + String(NotchSupport.watchesMusicActivity())
-            + String(NotchKeepAwakeSupport.showsActivity())
+            + String(NotchKeepAwakeSupport.showsActivity()) + String(NotchStatusSupport.showsActivity())
             + modules.map(\.rawValue).joined()
             + String(AppFeature.fanControl.isAvailable)
             + String(NotchSupport.routesShelf()) + String(NotchSupport.revealsShelfDrag())
@@ -4363,6 +4377,19 @@ final class NotchService: ObservableObject {
         KeepAwakeManager.shared.$isActive.removeDuplicates().dropFirst().receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.syncMascotKeepAwake() }
             .store(in: &subscriptions)
+        if NotchStatusSupport.showsActivity() {
+            // The microphone muted or unmuted, or an update coming or going,
+            // which the island says while the menu bar icon is out.
+            MicMuteService.shared.$isMuted.map { _ in () }
+                .merge(with: UpdateService.shared.$state.map { _ in () })
+                .dropFirst(2)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in
+                    self?.syncMenuSpaceMonitoring()
+                    self?.objectWillChange.send()
+                    self?.refreshPresentation()
+                }.store(in: &subscriptions)
+        }
         if NotchKeepAwakeSupport.showsActivity() {
             // A session starting or ending, or its end moving, which can
             // change the reading and the wings it needs.
