@@ -576,6 +576,29 @@ final class NotchService: ObservableObject {
         NotchKeepAwakeSupport.showsActivity() && KeepAwakeManager.shared.isActive
     }
 
+    /// Whether what lies behind the resting island is dark, as the wallpaper
+    /// says. The black island would vanish there, so its edge catches light.
+    private(set) var backdropDark = false
+
+    /// Reads the tone behind the island again; `refresh` lights or dims the
+    /// edge at once, where nothing else is about to lay the island out.
+    private func syncBackdropTone(refresh: Bool) {
+        let dark = backdropIsDark(on: geometry, wasDark: backdropDark)
+        guard dark != backdropDark else { return }
+        backdropDark = dark
+        if refresh { refreshPresentation() }
+    }
+
+    /// The band the resting island takes at the top of its display, with a
+    /// little air around it, read against the wallpaper there.
+    private func backdropIsDark(on geometry: NotchGeometry, wasDark: Bool = false) -> Bool {
+        let resting = geometry.restingSize(showsContent: false)
+        let width = resting.width + 24
+        let height = max(geometry.menuBarHeight, resting.height + (geometry.floatingGap ?? 0)) + 4
+        let band = CGRect(x: geometry.screen.midX - width / 2, y: geometry.screen.maxY - height, width: width, height: height)
+        return NotchWallpaperTone.shared.isDark(behind: band, screen: geometry.screen, wasDark: wasDark)
+    }
+
     /// The menu bar icon's marks, shown by the island while the icon is out.
     var statusSignals: [NotchStatusSupport.Signal] {
         guard NotchStatusSupport.showsActivity() else { return [] }
@@ -1433,6 +1456,7 @@ final class NotchService: ObservableObject {
         NotchIntentService.shared.stop()
         guard running else { return }
         running = false
+        NotchWallpaperTone.shared.stop()
         NotchTimerService.shared.stop()
         NotchAccessoryService.shared.stop()
         NotchFocusService.shared.setNeeded(false, by: "island")
@@ -2967,6 +2991,7 @@ final class NotchService: ObservableObject {
         if let windowHost, windowHost.targetSize != size { objectWillChange.send() }
         windowHost?.setOutline(enabled: !fullscreenCompact && UserDefaults.standard.bool(forKey: DefaultsKey.notchOutlineEnabled),
                                color: compactActivityIsVisible && compactActivity == .timer ? .systemOrange : .white)
+        windowHost?.setRim(!fullscreenCompact && backdropDark)
         // Something else took the place the stand-in was headed for, as music
         // arriving while the island closes: it goes now rather than stand
         // over what came instead.
@@ -3390,6 +3415,7 @@ final class NotchService: ObservableObject {
                 mirror.model.timerOutline = activity == .timer
                 mirror.host.setOutline(enabled: outline, color: activity == .timer ? .systemOrange : .white)
             }
+            mirror.host.setRim(backdropIsDark(on: base))
             let sharing: NSWindow.SharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
             if mirror.host.panel.sharingType != sharing { mirror.host.panel.sharingType = sharing }
             let revealing = !mirror.model.shown
@@ -3754,6 +3780,7 @@ final class NotchService: ObservableObject {
                 update: { [weak self] in self?.updateFileDrop(at: $0) == true }))
         } else { windowHost?.setFileDropActions(nil) }
         panel?.sharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
+        syncBackdropTone(refresh: false)
         updateFullscreenVisibility(displayID: screen.notchDisplayID)
     }
 
@@ -4220,6 +4247,9 @@ final class NotchService: ObservableObject {
 
     private func bindEvents() {
         subscriptions.removeAll()
+        // A new wallpaper, appearance or Reduce Transparency can light or dim
+        // the island's edge.
+        NotchWallpaperTone.shared.start { [weak self] in self?.syncBackdropTone(refresh: true) }
         voiceSubscription = NotchSupport.showsAssistant()
             ? VOIslandBridge.observe { [weak self] in
                 self?.objectWillChange.send()

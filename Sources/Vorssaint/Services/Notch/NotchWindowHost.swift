@@ -131,6 +131,11 @@ final class NotchWindowHost: NSObject, CAAnimationDelegate {
         canvas.setOutline(enabled: enabled, color: color)
     }
 
+    /// Lights the island's edge where it would vanish against a dark backdrop.
+    func setRim(_ shown: Bool) {
+        canvas.setRim(shown)
+    }
+
     /// The companion stands in the window's own layer while it steps into a
     /// notice or back out, sliding from `from` to `to`, its centre's offset
     /// from the camera's, with its centre `baseline` below the top.
@@ -1061,13 +1066,17 @@ private final class NotchCanvas: NSView {
     var hoverChanged: ((Bool) -> Void)?
     private let silhouette = CAShapeLayer()
     private let edge = CAShapeLayer()
-    private let edgeMask = CALayer()
+    /// Leaves the edge's top side open where the island hangs from the
+    /// screen, and fades the rim up the island's sides.
+    private let edgeMask = CAGradientLayer()
     /// Nil hangs the island from the top edge; a capsule floats this far inside it.
     private(set) var floatingGap: CGFloat?
     /// The size the silhouette's model path was drawn for.
     private var silhouetteSize = CGSize.zero
     private var outlineEnabled = false
     private var outlineColor = NSColor.white
+    /// The glass rim, while what is behind the island is dark.
+    private var rimEnabled = false
     private let contentVisibility = CALayer()
     /// The companion beside the camera while it steps into a notice or back
     /// out, kept out of the content, which fades, blurs and grows as it
@@ -1115,7 +1124,7 @@ private final class NotchCanvas: NSView {
         edge.zPosition = 2
         // The island hangs from the top of the screen, so its outline leaves
         // that side open instead of drawing a line along the screen's edge.
-        edgeMask.backgroundColor = NSColor.black.cgColor
+        edgeMask.colors = [NSColor.black.cgColor, NSColor.black.cgColor]
         edgeMask.frame = CGRect(x: -10_000, y: Self.outlineTopGap, width: 20_000, height: 20_000)
         edge.mask = edgeMask
         layer?.addSublayer(edge)
@@ -1146,10 +1155,22 @@ private final class NotchCanvas: NSView {
 
     func updateContrast() {
         let increasedContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        let color = (increasedContrast ? NSColor.white : outlineColor).withAlphaComponent(
-            outlineEnabled ? (increasedContrast ? 0.85 : 0.65) : (increasedContrast ? 0.45 : 0)).cgColor
-        let lineWidth: CGFloat = outlineEnabled ? NotchLayout.outlineWidth : 0.5
-        let opacity: Float = outlineEnabled || contentSize.height > 64 ? 1 : 0
+        layoutEdgeMask()
+        let color: CGColor
+        let lineWidth: CGFloat
+        let opacity: Float
+        if showsRim {
+            // Half the stroke falls outside the silhouette, which clips it,
+            // so a point and a half draws three quarters of one.
+            color = NSColor.white.withAlphaComponent(increasedContrast ? 0.6 : 0.38).cgColor
+            lineWidth = 1.5
+            opacity = 1
+        } else {
+            color = (increasedContrast ? NSColor.white : outlineColor).withAlphaComponent(
+                outlineEnabled ? (increasedContrast ? 0.85 : 0.65) : (increasedContrast ? 0.45 : 0)).cgColor
+            lineWidth = outlineEnabled ? NotchLayout.outlineWidth : 0.5
+            opacity = outlineEnabled || contentSize.height > 64 ? 1 : 0
+        }
         guard edge.strokeColor != color || edge.lineWidth != lineWidth || edge.opacity != opacity else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -1166,6 +1187,48 @@ private final class NotchCanvas: NSView {
         updateContrast()
     }
 
+    func setRim(_ shown: Bool) {
+        guard rimEnabled != shown else { return }
+        rimEnabled = shown
+        updateContrast()
+    }
+
+    /// The outline, when on, says more than the rim and takes its place.
+    private var showsRim: Bool { rimEnabled && !outlineEnabled }
+
+    /// The rim is lit from below, like the edge of a pane of glass: clear
+    /// where the island meets the top of the screen, faint a few points down,
+    /// full from near its bottom, so its curve there is brightest. A capsule
+    /// floats clear of the edge, so its top shows too, dimly. The outline
+    /// keeps an even line.
+    private func layoutEdgeMask() {
+        let top: CGFloat = floatingGap == nil ? Self.outlineTopGap : -10_000
+        let height: CGFloat = 20_000
+        let frame = CGRect(x: -10_000, y: top, width: 20_000, height: height)
+        let colors: [CGColor]
+        let locations: [NSNumber]?
+        if showsRim {
+            let islandTop = (floatingGap ?? 0) - top
+            let island = max(silhouetteSize.height, 24)
+            func at(_ y: CGFloat) -> NSNumber { NSNumber(value: Double(min(1, max(0, y / height)))) }
+            colors = [NSColor.black.withAlphaComponent(floatingGap == nil ? 0 : 0.3).cgColor,
+                      NSColor.black.withAlphaComponent(0.35).cgColor, NSColor.black.cgColor, NSColor.black.cgColor]
+            locations = [at(islandTop), at(islandTop + 6), at(islandTop + island * 0.85), 1]
+        } else {
+            colors = [NSColor.black.cgColor, NSColor.black.cgColor]
+            locations = nil
+        }
+        let changed = edgeMask.frame != frame || edgeMask.locations != locations
+            || (edgeMask.colors as? [CGColor]) != colors
+        guard changed else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        edgeMask.frame = frame
+        edgeMask.colors = colors
+        edgeMask.locations = locations
+        CATransaction.commit()
+    }
+
     /// Switching between the capsule and the hanging outline redraws the
     /// resting island at once. A capsule's outline goes all the way round:
     /// it floats clear of the screen's edge.
@@ -1173,10 +1236,7 @@ private final class NotchCanvas: NSView {
         guard floatingGap != gap else { return }
         floatingGap = gap
         stopMotion()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        edgeMask.frame.origin.y = gap == nil ? Self.outlineTopGap : -10_000
-        CATransaction.commit()
+        layoutEdgeMask()
         backdropPresentation.floatingGap = gap ?? 0
         needsLayout = true
         layoutSubtreeIfNeeded()
