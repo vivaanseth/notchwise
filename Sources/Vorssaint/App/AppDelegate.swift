@@ -1501,63 +1501,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
     }
 
     private func presentContextMenu(from button: NSStatusBarButton?) {
-        let menu = appMenu()
-        let host = statusController.menuHost(for: button)
-        host.menu = menu
-        host.button?.performClick(nil)
-        DispatchQueue.main.async {
-            host.menu = nil
-        }
-    }
-
-    /// The menu bar icon's menu from the island, where it stands in for the
-    /// icon: what the icon's click opens first, an update when one is ready,
-    /// then the icon's own menu, with whether the icon stays in the bar.
-    /// Opens at `point` on screen, over the island.
-    func showIslandMenu(at point: NSPoint) {
-        let language = L10n.shared.language
-        let strings = L10n.shared.s
-        let menu = appMenu()
-        var top = 0
-        let panelItem = NSMenuItem(title: FeatureStrings.notchHub(language).allControls,
-                                   action: #selector(menuOpenAppPanel), keyEquivalent: "")
-        panelItem.target = self
-        menu.insertItem(panelItem, at: top)
-        top += 1
-        if case let .available(version) = UpdateService.shared.state {
-            let updateItem = NSMenuItem(title: "\(strings.updateBannerAction) (\(strings.versionPrefix) \(version))",
-                                        action: #selector(menuInstallUpdate), keyEquivalent: "")
-            updateItem.target = self
-            menu.insertItem(updateItem, at: top)
-            top += 1
-        }
-        menu.insertItem(.separator(), at: top)
-        // Beside Quit, at the end: the icon's place in the bar.
-        let iconItem = NSMenuItem(title: FeatureStrings.notchEditor(language).hideMenuBarIcon,
-                                  action: #selector(menuToggleMenuBarIcon), keyEquivalent: "")
-        iconItem.target = self
-        iconItem.state = UserDefaults.standard.bool(forKey: DefaultsKey.notchHidesMenuBarIcon) ? .on : .off
-        menu.insertItem(iconItem, at: max(0, menu.items.count - 2))
-        menu.popUp(positioning: nil, at: point, in: nil)
-    }
-
-    @objc private func menuOpenAppPanel() {
-        NotchService.shared.openAppPanel()
-    }
-
-    @objc private func menuInstallUpdate() {
-        showUpdatePreview()
-    }
-
-    @objc private func menuToggleMenuBarIcon() {
-        let defaults = UserDefaults.standard
-        defaults.set(!defaults.bool(forKey: DefaultsKey.notchHidesMenuBarIcon), forKey: DefaultsKey.notchHidesMenuBarIcon)
-    }
-
-    /// The menu bar icon's own menu, on its secondary click and in the
-    /// island: Keep Awake, Cleaning Mode, VoiceOS's switches, Settings and
-    /// the rest, Quit last after a separator.
-    private func appMenu() -> NSMenu {
         let manager = KeepAwakeManager.shared
         let strings = L10n.shared.s
         let menu = NSMenu()
@@ -1632,7 +1575,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSW
         let quitItem = NSMenuItem(title: strings.menuQuit, action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
-        return menu
+
+        let host = statusController.menuHost(for: button)
+        host.menu = menu
+        host.button?.performClick(nil)
+        DispatchQueue.main.async {
+            host.menu = nil
+        }
     }
 
     @objc private func menuToggleAwake() {

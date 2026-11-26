@@ -17,8 +17,6 @@ struct GeneralSettings: View {
     @State private var loginPending = false
     @State private var loginRefreshID = UUID()
     @AppStorage(DefaultsKey.hotkeyEnabled) private var hotkeyEnabled = true
-    @AppStorage(DefaultsKey.notchHidesMenuBarIcon) private var hidesMenuBarIcon = false
-    @AppStorage(DefaultsKey.notchEnabled) private var islandEnabled = false
 
     private var text: GeneralSettingsStrings { FeatureStrings.generalSettings(l10n.language) }
     private var appearanceStrings: AppearanceStrings { FeatureStrings.appearance(l10n.language) }
@@ -105,19 +103,6 @@ struct GeneralSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            // The same switch as in the island's settings: the island can
-            // take over everything the icon does, so the icon can go.
-            if AppFeature.notch.isAvailable {
-                let editor = FeatureStrings.notchEditor(l10n.language)
-                Divider()
-                SettingsRow(symbol: "menubar.rectangle", title: editor.hideMenuBarIcon,
-                            caption: editor.hideMenuBarIconHint) {
-                    Toggle(editor.hideMenuBarIcon, isOn: $hidesMenuBarIcon)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                }
-                .disabled(!islandEnabled)
-            }
 #if compiler(>=6.2)
             if #available(macOS 26.0, *) {
                 Divider()
