@@ -1132,7 +1132,7 @@ private final class NotchCanvas: NSView {
         edgeMask.frame = CGRect(x: -10_000, y: Self.outlineTopGap, width: 20_000, height: 20_000)
         edge.mask = edgeMask
         layer?.addSublayer(edge)
-        sheen.colors = [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.withAlphaComponent(0.09).cgColor]
+        sheen.colors = [NSColor.white.withAlphaComponent(0).cgColor, NSColor.white.withAlphaComponent(0.13).cgColor]
         sheenFade.startPoint = CGPoint(x: 0, y: 0.5)
         sheenFade.endPoint = CGPoint(x: 1, y: 0.5)
         sheenFade.colors = [NSColor.clear.cgColor, NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
@@ -1176,7 +1176,7 @@ private final class NotchCanvas: NSView {
         if showsRim {
             // Half the stroke falls outside the silhouette, which clips it,
             // so two points draw one.
-            color = NSColor.white.withAlphaComponent(increasedContrast ? 0.6 : 0.4).cgColor
+            color = NSColor.white.withAlphaComponent(increasedContrast ? 0.75 : 0.55).cgColor
             lineWidth = 2
             opacity = 1
         } else {
@@ -1231,7 +1231,7 @@ private final class NotchCanvas: NSView {
             start = CGPoint(x: 0.5, y: centre)
             end = CGPoint(x: 1.05, y: centre + 1.2)
             type = .radial
-            colors = [NSColor.black.cgColor, NSColor.black.withAlphaComponent(0.55).cgColor, NSColor.clear.cgColor]
+            colors = [NSColor.black.cgColor, NSColor.black.withAlphaComponent(0.7).cgColor, NSColor.clear.cgColor]
             locations = [0, 0.5, 1]
         } else {
             frame = CGRect(x: -10_000, y: floatingGap == nil ? Self.outlineTopGap : -10_000, width: 20_000, height: 20_000)
