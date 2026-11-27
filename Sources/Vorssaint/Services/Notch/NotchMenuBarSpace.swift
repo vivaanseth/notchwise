@@ -46,6 +46,49 @@ enum NotchMenuBarSpace {
                                                    menuItems: menuItems, statusItems: statusItems)
     }
 
+    /// Whether a status item on the island's display reaches under `island`,
+    /// as a menu bar manager such as Ice puts its hidden items back in the
+    /// bar beside it. Only the bar's own windows count: items the width of a
+    /// status item and no taller than the bar; a manager's separator, grown
+    /// to push items off the screen, does not.
+    static let minimumOverlap: CGFloat = 8
+    /// The system's privacy indicator, which no manager reveals or hides and
+    /// which the island's own live music bars light while they listen: the
+    /// island stepping aside for it would let the bars stop, the indicator
+    /// go, and the island come back, over and over.
+    static let privacyIndicatorName = "AudioVideoModule"
+
+    static func statusItemsOverlap(_ island: CGRect, screen: CGRect, barHeight: CGFloat, primaryTop: CGFloat,
+                                   ownWindows: Set<Int>) -> Bool {
+        guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
+        else { return false }
+        return statusItemsOverlap(island, windows: windows, screen: screen, barHeight: barHeight,
+                                  primaryTop: primaryTop, ownWindows: ownWindows)
+    }
+
+    /// The same, over a window list as the window server describes it.
+    static func statusItemsOverlap(_ island: CGRect, windows: [[String: Any]], screen: CGRect, barHeight: CGFloat,
+                                   primaryTop: CGFloat, ownWindows: Set<Int>) -> Bool {
+        let band = CGRect(x: island.minX, y: screen.maxY - barHeight, width: island.width, height: barHeight)
+        let level = Int(CGWindowLevelForKey(.statusWindow))
+        for window in windows {
+            guard let number = window[kCGWindowNumber as String] as? Int, !ownWindows.contains(number),
+                  let layer = window[kCGWindowLayer as String] as? Int, layer >= level, layer <= level + 1,
+                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let bounds = window[kCGWindowBounds as String] as? [String: CGFloat],
+                  let x = bounds["X"], let y = bounds["Y"],
+                  let width = bounds["Width"], let height = bounds["Height"],
+                  width > 0, width < screen.width - 2, height > 0, height <= barHeight + 2,
+                  window[kCGWindowName as String] as? String != privacyIndicatorName else { continue }
+            // An item's window is wider than its icon, so the island may
+            // clip a neighbour's empty margin; an item counts once a good
+            // part of it is under the island.
+            let shared = CGRect(x: x, y: primaryTop - y - height, width: width, height: height).intersection(band)
+            if !shared.isNull, shared.height > 0, shared.width >= max(minimumOverlap, width * 0.4) { return true }
+        }
+        return false
+    }
+
     private static func value(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var result: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &result) == .success else { return nil }

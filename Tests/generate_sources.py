@@ -1242,6 +1242,8 @@ def main():
           + declaration(notch, "    private func switchCompactSelection(").replace("private func", "func", 1)
           + declaration(notch, "    func refreshPresentation(")
               .replace("NotchSupport.coversMenus()", "UserDefaults.standard.coversMenus")
+              .replace(" && !statusItemsCover", "")
+              .replace("        noteRestingFootprint()\n", "")
               .replace("windowHost?.setRim(!fullscreenCompact && backdropDark)", "windowHost?.setRim(false)")
           + declaration(notch, "    private func applyMenuSpace(").replace("private func", "func", 1)
           + declaration(notch, "    func presentCapture(")

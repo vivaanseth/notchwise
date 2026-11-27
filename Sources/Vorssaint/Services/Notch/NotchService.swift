@@ -305,6 +305,18 @@ final class NotchService: ObservableObject {
     private var ownInputSourceID: String?
     private var notchNeedsMonitor = false
     private var menuSpaceTimer: Timer?
+    /// Status items reaching under the resting island, as a menu bar manager
+    /// such as Ice reveals its hidden ones: the island steps aside until they
+    /// leave. Looked for only when something can have moved them.
+    private(set) var statusItemsCover = false
+    private var statusItemMonitors: [Any] = []
+    private var statusItemCheck: DispatchWorkItem?
+    private var statusItemPoll: Timer?
+    private var pointerInMenuBar = false
+    private var statusItemsClearReads = 0
+    /// The resting band the last look was for: an activity or a song
+    /// widening the island can bring it over items that were clear of it.
+    private var checkedFootprint = CGRect.null
     private var appFullscreenTimer: Timer?
     private var appFullscreenDisplays: Set<CGDirectDisplayID> = []
     private var menuSpaceReading = false
@@ -1457,6 +1469,7 @@ final class NotchService: ObservableObject {
         guard running else { return }
         running = false
         NotchWallpaperTone.shared.stop()
+        syncStatusItemWatching()
         NotchTimerService.shared.stop()
         NotchAccessoryService.shared.stop()
         NotchFocusService.shared.setNeeded(false, by: "island")
@@ -2970,7 +2983,9 @@ final class NotchService: ObservableObject {
             return
         }
         let open = expanded || peeking || notice != nil || dragPlaceholder || captureControls != nil
-        guard open || (!hiddenAtRestInFullscreen && (geometry.isNotched || geometry.compactSideRoom != nil)) else {
+        noteRestingFootprint()
+        guard open || (!hiddenAtRestInFullscreen && !statusItemsCover
+                       && (geometry.isNotched || geometry.compactSideRoom != nil)) else {
             finishMusicDeparture()
             presentedMusic = nil
             if heldMusic != nil { heldMusic = nil }
@@ -3682,6 +3697,135 @@ final class NotchService: ObservableObject {
         }
     }
 
+    /// Whether to look for status items under the resting island: an island
+    /// that covers the menus, drawn where a display has no camera housing.
+    /// macOS keeps status items clear of a real notch on its own.
+    private var watchesStatusItems: Bool {
+        running && !suspended && windowHost != nil && NotchSupport.coversMenus() && !geometry.isNotched
+            && displayHasMenuBar
+    }
+
+    /// Watches the pointer and clicks in the menu bar, the only things that
+    /// make a menu bar manager reveal or hide its items. Nothing runs while
+    /// the pointer is elsewhere and the island is in view.
+    private func syncStatusItemWatching() {
+        guard watchesStatusItems else {
+            statusItemMonitors.forEach(NSEvent.removeMonitor)
+            statusItemMonitors.removeAll()
+            statusItemCheck?.cancel()
+            statusItemCheck = nil
+            setStatusItemsCover(false)
+            return
+        }
+        guard statusItemMonitors.isEmpty else { return }
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        let clicks: NSEvent.EventTypeMask = [.leftMouseUp, .rightMouseUp]
+        if let token = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
+            self?.statusItemPointerMoved()
+        }) { statusItemMonitors.append(token) }
+        if let token = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
+            self?.statusItemClicked()
+        }) { statusItemMonitors.append(token) }
+        if let token = NSEvent.addLocalMonitorForEvents(matching: moves.union(clicks), handler: { [weak self] event in
+            if clicks.contains(NSEvent.EventTypeMask(type: event.type)) { self?.statusItemClicked() }
+            else { self?.statusItemPointerMoved() }
+            return event
+        }) { statusItemMonitors.append(token) }
+        checkStatusItems()
+    }
+
+    private func menuBarContains(_ point: CGPoint) -> Bool {
+        let screen = geometry.screen
+        return point.x >= screen.minX && point.x <= screen.maxX && point.y >= screen.maxY - geometry.menuBarHeight - 2
+    }
+
+    /// In the bar, a manager reveals items under the pointer; leaving it,
+    /// one hides them again as it animates away, so a look follows each.
+    private func statusItemPointerMoved() {
+        let inBar = menuBarContains(NSEvent.mouseLocation)
+        if inBar {
+            pointerInMenuBar = true
+            scheduleStatusItemCheck(after: 0.12)
+        } else if pointerInMenuBar {
+            pointerInMenuBar = false
+            scheduleStatusItemCheck(after: 0.35)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.checkStatusItems() }
+        }
+    }
+
+    /// A click on a manager's icon shows or hides its items, and a click
+    /// anywhere can make it hide them.
+    private func statusItemClicked() {
+        scheduleStatusItemCheck(after: 0.3)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.checkStatusItems() }
+    }
+
+    /// At most one look in flight: the pointer crossing the bar asks often.
+    private func scheduleStatusItemCheck(after delay: TimeInterval) {
+        guard statusItemCheck == nil else { return }
+        let work = DispatchWorkItem { [weak self] in
+            self?.statusItemCheck = nil
+            self?.checkStatusItems()
+        }
+        statusItemCheck = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
+    }
+
+    /// The band the island takes at rest, whether or not it is open now.
+    private var restingFootprint: CGRect {
+        let size: CGSize
+        if !expanded, let capsule = capsuleSurfaceSize { size = capsule }
+        else if compactActivity != nil { size = compactActivityGeometry.compactActivitySize }
+        else { size = geometry.restingSize(showsContent: idleContent != .none || mascotShows(on: geometry)) }
+        return geometry.frame(for: size)
+    }
+
+    /// Looks again when the island's resting band changes, as when an
+    /// activity starts or music stops; refreshing costs a comparison.
+    private func noteRestingFootprint() {
+        guard !statusItemMonitors.isEmpty, restingFootprint != checkedFootprint else { return }
+        scheduleStatusItemCheck(after: 0.05)
+    }
+
+    private func checkStatusItems() {
+        guard watchesStatusItems, !hiddenInFullscreen else { setStatusItemsCover(false); return }
+        checkedFootprint = restingFootprint
+        var own: Set<Int> = Set(mirrors.values.map { $0.host.panel.windowNumber })
+        if let panel { own.insert(panel.windowNumber) }
+        let covered = NotchMenuBarSpace.statusItemsOverlap(restingFootprint, screen: geometry.screen,
+                                                         barHeight: geometry.menuBarHeight,
+                                                         primaryTop: NSScreen.screens.first?.frame.maxY ?? geometry.screen.maxY,
+                                                         ownWindows: own)
+        if covered {
+            statusItemsClearReads = 0
+            setStatusItemsCover(true)
+        } else if statusItemsCover {
+            // Items still sliding away read clear between frames; the island
+            // comes back once the bar reads clear twice in a row.
+            statusItemsClearReads += 1
+            if statusItemsClearReads >= 2 { setStatusItemsCover(false) }
+            else { scheduleStatusItemCheck(after: 0.3) }
+        }
+    }
+
+    /// Hidden, the island looks once a second for the items to leave, since
+    /// a manager can hide them on its own timer; in view, it does not look.
+    private func setStatusItemsCover(_ covered: Bool) {
+        if covered, statusItemPoll == nil {
+            let poll = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.checkStatusItems() }
+            poll.tolerance = 0.3
+            RunLoop.main.add(poll, forMode: .common)
+            statusItemPoll = poll
+        } else if !covered {
+            statusItemPoll?.invalidate()
+            statusItemPoll = nil
+            statusItemsClearReads = 0
+        }
+        guard statusItemsCover != covered else { return }
+        statusItemsCover = covered
+        if running { refreshPresentation(animated: true) }
+    }
+
     /// Only a laptop reports its lid, and only a laptop can lose its
     /// built-in screen while it keeps running.
     private static let hasLid = BrightnessService.lidClosed() != nil
@@ -3781,6 +3925,7 @@ final class NotchService: ObservableObject {
         } else { windowHost?.setFileDropActions(nil) }
         panel?.sharingType = NotchSupport.showsInCaptures() ? .readOnly : .none
         syncBackdropTone(refresh: false)
+        syncStatusItemWatching()
         updateFullscreenVisibility(displayID: screen.notchDisplayID)
     }
 

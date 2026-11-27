@@ -338,6 +338,7 @@ if (( TEST )); then
         Sources/Vorssaint/Services/Notch/NotchStatusSupport.swift
         Sources/Vorssaint/Services/Notch/NotchBackdropTone.swift
         Sources/Vorssaint/Services/Notch/NotchSupport.swift
+        Sources/Vorssaint/Services/Notch/NotchMenuBarSpace.swift
         Sources/Vorssaint/Services/Notch/NotchAudioLevelSupport.swift
         Sources/Vorssaint/Services/Notch/NotchVolumeKeyGate.swift
         Sources/Vorssaint/Services/Notch/NotchMusicSupport.swift
