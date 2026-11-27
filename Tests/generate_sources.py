@@ -1244,6 +1244,8 @@ def main():
               .replace("NotchSupport.coversMenus()", "UserDefaults.standard.coversMenus")
               .replace(" && !statusItemsCover", "")
               .replace("        noteRestingFootprint()\n", "")
+              .replace("statusItemsCover && !open ? .depart : transitionContent", "transitionContent")
+              .replace("revealsFromStatusItems || ", "")
               .replace("windowHost?.setRim(!fullscreenCompact && backdropDark)", "windowHost?.setRim(false)")
           + declaration(notch, "    private func applyMenuSpace(").replace("private func", "func", 1)
           + declaration(notch, "    func presentCapture(")

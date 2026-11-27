@@ -310,10 +310,14 @@ final class NotchService: ObservableObject {
     /// leave. Looked for only when something can have moved them.
     private(set) var statusItemsCover = false
     private var statusItemMonitors: [Any] = []
+    private var statusItemLaunchObserver: NSObjectProtocol?
     private var statusItemCheck: DispatchWorkItem?
     private var statusItemPoll: Timer?
     private var pointerInMenuBar = false
     private var statusItemsClearReads = 0
+    /// Coming back from stepping aside, the island grows out of the top of
+    /// the screen as it does when shown on hover, rather than appearing.
+    private var revealsFromStatusItems = false
     /// The resting band the last look was for: an activity or a song
     /// widening the island can bring it over items that were clear of it.
     private var checkedFootprint = CGRect.null
@@ -2989,7 +2993,9 @@ final class NotchService: ObservableObject {
             finishMusicDeparture()
             presentedMusic = nil
             if heldMusic != nil { heldMusic = nil }
-            windowHost?.hide(animated: animated, transitionContent: transitionContent)
+            // Stepping aside for status items, what it shows fades as the
+            // shape draws back into the top of the screen, as leaving does.
+            windowHost?.hide(animated: animated, transitionContent: statusItemsCover && !open ? .depart : transitionContent)
             removeScreenEdgeClickMonitors()
             return
         }
@@ -3023,7 +3029,7 @@ final class NotchService: ObservableObject {
                             transitionContent: contentTransition,
                             quickAccess: expanded && captureControls == nil && !showingCommandBar && !access.buttons.isEmpty
                                 ? access : nil,
-                            revealFromHidden: !hiddenInFullscreen && captureControls == nil
+                            revealFromHidden: revealsFromStatusItems || !hiddenInFullscreen && captureControls == nil
                                 && UserDefaults.standard.bool(forKey: DefaultsKey.notchHideUntilHover)
                                 && UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover),
                             usesGlass: !fullscreenCompact && usesGlassSurface,
@@ -3712,6 +3718,10 @@ final class NotchService: ObservableObject {
         guard watchesStatusItems else {
             statusItemMonitors.forEach(NSEvent.removeMonitor)
             statusItemMonitors.removeAll()
+            if let observer = statusItemLaunchObserver {
+                NSWorkspace.shared.notificationCenter.removeObserver(observer)
+                statusItemLaunchObserver = nil
+            }
             statusItemCheck?.cancel()
             statusItemCheck = nil
             setStatusItemsCover(false)
@@ -3731,6 +3741,13 @@ final class NotchService: ObservableObject {
             else { self?.statusItemPointerMoved() }
             return event
         }) { statusItemMonitors.append(token) }
+        // An app starting can add its item to the bar, beside the island.
+        statusItemLaunchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+                for delay in [1.0, 3.0] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.checkStatusItems() }
+                }
+            }
         checkStatusItems()
     }
 
@@ -3823,7 +3840,9 @@ final class NotchService: ObservableObject {
         }
         guard statusItemsCover != covered else { return }
         statusItemsCover = covered
+        revealsFromStatusItems = !covered
         if running { refreshPresentation(animated: true) }
+        revealsFromStatusItems = false
     }
 
     /// Only a laptop reports its lid, and only a laptop can lose its
