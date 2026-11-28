@@ -85,6 +85,9 @@ func settlePosition(_ reply: inout [String: Any], sample: (elapsed: Double, time
                                    rate: reply["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? Double ?? 0,
                                    isPlaying: isPlaying, continuing: continuing)
     reply["kMRMediaRemoteNowPlayingInfoElapsedTime"] = settled.elapsed
+    // When the song was there: the reply can take a while to encode and
+    // reach the island, a new song's cover with it.
+    reply["positionSampledAt"] = now.timeIntervalSince1970
     if isPlaying != nil { reply["kMRMediaRemoteNowPlayingInfoPlaybackRate"] = settled.rate }
     lastPosition = revision.map { ($0, sample.elapsed, sample.timestamp, settled.elapsed, settled.rate, now) }
 }

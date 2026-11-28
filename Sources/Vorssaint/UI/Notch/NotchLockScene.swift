@@ -395,7 +395,8 @@ struct NotchLockSceneView: View {
                         .transition(.lockElement(from: from, to: phase))
                 }
                 if phase == .lyrics, !state.showsLibrary, let lines = lyrics.lyrics?.lines, !lines.isEmpty {
-                    LockLyricsColumn(lines: lines, offset: lyrics.offset, width: width, height: height, aspect: aspect)
+                    LockLyricsColumn(lines: NotchLyricTiming.withInterludes(lines, duration: music.playback?.duration ?? 0),
+                                     offset: lyrics.offset, width: width, height: height, aspect: aspect)
                         .transition(.lyricsColumn)
                 }
             }
@@ -941,7 +942,7 @@ private final class LyricsClock: ObservableObject {
             guard let self, let playback = NotchMusicService.shared.playback else { return }
             // The same reading of the offset as the island's lyrics: a later
             // offset holds each line back.
-            let position = playback.position(at: Date()) - offset + NotchLyricTiming.lead
+            let position = NotchSpotifyClock.shared.position(of: playback, at: Date()) - offset + NotchLyricTiming.lead
             let index = (lines.lastIndex { $0.time <= position }) ?? -1
             if index != self.index { self.index = index }
         }
@@ -976,12 +977,10 @@ private struct LockLyricsColumn: View {
         let current = max(clock.index, 0)
         let before = (0..<min(current, lines.count)).reduce(CGFloat(0)) { $0 + (heights[$1] ?? fontSize * 1.25) + spacing }
         let anchor = columnHeight * 0.38
-        let pace = NotchLyricTiming.pace(of: lines)
 
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                LockLyricRow(line: line, next: index + 1 < lines.count ? lines[index + 1].time : nil, pace: pace,
-                             distance: index - clock.index, offset: offset, fontSize: fontSize)
+                LockLyricRow(line: line, distance: index - clock.index, fontSize: fontSize)
                     .frame(width: columnWidth - 16, alignment: .leading)
                     .background(GeometryReader { proxy in
                         Color.clear.preference(key: LineHeightsKey.self, value: [index: proxy.size.height])
@@ -998,31 +997,35 @@ private struct LockLyricsColumn: View {
                              startPoint: .top, endPoint: .bottom))
         .position(x: columnX + columnWidth / 2, y: art.midY + height * 0.02)
         .allowsHitTesting(false)
-        .onAppear { clock.start(lines: lines, offset: offset) }
-        .onDisappear { clock.stop() }
+        .onAppear {
+            clock.start(lines: lines, offset: offset)
+            NotchSpotifyClock.shared.setNeeded(true)
+        }
+        .onDisappear {
+            clock.stop()
+            NotchSpotifyClock.shared.setNeeded(false)
+        }
     }
 }
 
-/// A line, the same text whether sung or not, so it never rewraps; the sung
-/// one lights up word by word as each is sung, at the song's own pace, so a
-/// line that wraps lights its first row before its second, as it is read.
+/// A line, lit in full while it is sung and dimmer before and after, as
+/// Spotify shows lyrics. Music with no one singing is a ♪ that breathes
+/// while it plays.
 private struct LockLyricRow: View {
     let line: NotchLyricLine
-    let next: Double?
-    let pace: Double
     let distance: Int
-    let offset: Double
     var fontSize: CGFloat
 
     var body: some View {
-        // Worked out once for the line, not on every frame it lights.
-        let words = distance == 0 ? NotchLyricTiming.words(of: line, next: next, pace: pace) : []
-        // One view for every line, so becoming the sung one swaps nothing;
-        // only the sung line's clock runs.
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: distance != 0)) { context in
-            let position = (NotchMusicService.shared.playback?.position(at: context.date) ?? 0) - offset
-                + NotchLyricTiming.lead
-            Text(words.isEmpty ? AttributedString(line.text.isEmpty ? "♪" : line.text) : lit(words, at: position))
+        Group {
+            if line.text.isEmpty {
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: distance != 0)) { context in
+                    let beat = 0.5 + 0.5 * sin(context.date.timeIntervalSinceReferenceDate * 2.4)
+                    Text("♪").opacity(distance == 0 ? 0.6 + 0.4 * beat : 1)
+                }
+            } else {
+                Text(line.text)
+            }
         }
         .font(.system(size: fontSize, weight: .bold))
         .foregroundStyle(.white)
@@ -1031,18 +1034,6 @@ private struct LockLyricRow: View {
         .opacity(distance == 0 ? 1 : (distance < 0 ? 0.3 : 0.42))
         .blur(radius: abs(distance) <= 1 ? 0 : min(3.2, CGFloat(abs(distance) - 1) * 1.1))
         .animation(.spring(response: 0.4, dampingFraction: 0.9), value: distance)
-    }
-
-    /// The words sung in full white, the one being sung brightening as it
-    /// is, the rest dim.
-    private func lit(_ words: [NotchLyricWord], at time: Double) -> AttributedString {
-        var text = AttributedString()
-        for word in words {
-            var piece = AttributedString(word.text)
-            piece.foregroundColor = .white.opacity(0.5 + 0.5 * word.progress(at: time))
-            text += piece
-        }
-        return text
     }
 }
 

@@ -76,6 +76,13 @@ struct NotchPlayback: Equatable {
                   value.isFinite, value >= 0 else { return 0 }
             return min(value, 7 * 24 * 60 * 60)
         }
+        // Where the helper read the song; a reply arriving later, as one
+        // carrying a cover does, still counts from then.
+        var sampledAt = now
+        if let read = (reply.info["positionSampledAt"] as? NSNumber)?.doubleValue, read.isFinite {
+            let date = Date(timeIntervalSince1970: read)
+            if date <= now.addingTimeInterval(0.05), now.timeIntervalSince(date) < 10 { sampledAt = min(date, now) }
+        }
         let rawRate = (reply.info[RadialNowPlayingSupport.playbackRateKey] as? NSNumber)?.doubleValue
         let rate: Double
         if let rawRate, rawRate.isFinite { rate = min(16, max(0, rawRate)) }
@@ -85,7 +92,7 @@ struct NotchPlayback: Equatable {
                                 remoteIsPlaying: reply.isPlaying, info: reply.info),
                              elapsed: seconds("kMRMediaRemoteNowPlayingInfoElapsedTime"),
                              duration: seconds("kMRMediaRemoteNowPlayingInfoDuration"),
-                             rate: rate, sampledAt: now,
+                             rate: rate, sampledAt: sampledAt,
                              canSeek: reply.info["canSeek"] as? Bool == true,
                              hasPosition: (reply.info["kMRMediaRemoteNowPlayingInfoElapsedTime"] as? NSNumber)
                                 .map { $0.doubleValue.isFinite && $0.doubleValue >= 0 } == true,

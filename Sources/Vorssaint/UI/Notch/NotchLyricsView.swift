@@ -114,13 +114,19 @@ struct NotchLyricsView: View {
     }
 
     private func synced(_ lyrics: NotchLyrics) -> some View {
-        // Each verse arrives a moment early, so its move has landed as it is sung.
-        let offset = service.offset - NotchLyricTiming.lead
-        return TimelineView(.explicit(lyrics.changeDates(for: playback, offset: offset, from: .now))) { context in
-            NotchSyncedLyricsColumn(lines: lyrics.lines,
-                                    active: lyrics.activeIndex(at: playback.position(at: context.date), offset: offset),
+        // Each verse arrives a moment early, so its move has landed as it is
+        // sung, on Spotify's own reading of the song where it has one; a ♪
+        // stands in while the music plays with no one singing.
+        let offset = service.offset - NotchLyricTiming.lead - NotchSpotifyClock.shared.seconds(for: playback)
+        let shown = NotchLyrics(lines: NotchLyricTiming.withInterludes(lyrics.lines, duration: playback.duration),
+                                plain: lyrics.plain, instrumental: lyrics.instrumental)
+        return TimelineView(.explicit(shown.changeDates(for: playback, offset: offset, from: .now))) { context in
+            NotchSyncedLyricsColumn(lines: shown.lines,
+                                    active: shown.activeIndex(at: playback.position(at: context.date), offset: offset),
                                     waiting: text.waiting)
         }
+        .onAppear { NotchSpotifyClock.shared.setNeeded(true) }
+        .onDisappear { NotchSpotifyClock.shared.setNeeded(false) }
     }
 }
 

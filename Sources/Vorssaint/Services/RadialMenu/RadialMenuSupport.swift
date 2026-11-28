@@ -562,7 +562,7 @@ enum RadialNowPlayingSupport {
             if let value = fields[key] as? String { info[key] = value }
         }
         for key in [playbackRateKey, "kMRMediaRemoteNowPlayingInfoDuration",
-                    "kMRMediaRemoteNowPlayingInfoElapsedTime"] {
+                    "kMRMediaRemoteNowPlayingInfoElapsedTime", "positionSampledAt"] {
             if let value = fields[key] as? NSNumber { info[key] = value }
         }
         if fields["artworkUnchanged"] as? Bool == true { info["artworkUnchanged"] = true }
