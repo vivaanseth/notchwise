@@ -114,9 +114,11 @@ struct NotchLyricsView: View {
     }
 
     private func synced(_ lyrics: NotchLyrics) -> some View {
-        TimelineView(.explicit(lyrics.changeDates(for: playback, offset: service.offset, from: .now))) { context in
+        // Each verse arrives a moment early, so its move has landed as it is sung.
+        let offset = service.offset - NotchLyricTiming.lead
+        return TimelineView(.explicit(lyrics.changeDates(for: playback, offset: offset, from: .now))) { context in
             NotchSyncedLyricsColumn(lines: lyrics.lines,
-                                    active: lyrics.activeIndex(at: playback.position(at: context.date), offset: service.offset),
+                                    active: lyrics.activeIndex(at: playback.position(at: context.date), offset: offset),
                                     waiting: text.waiting)
         }
     }

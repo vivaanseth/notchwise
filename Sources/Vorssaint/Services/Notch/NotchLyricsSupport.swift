@@ -29,6 +29,127 @@ struct NotchLyricLine: Equatable, Identifiable {
     var id: Double { time }
 }
 
+/// A word of a sung line, with the spaces after it, and when it is sung.
+struct NotchLyricWord: Equatable {
+    let text: String
+    let start: Double
+    let end: Double
+
+    /// How far it has been sung at `time`, from 0 to 1.
+    func progress(at time: Double) -> Double {
+        guard end > start else { return time >= start ? 1 : 0 }
+        return min(1, max(0, (time - start) / (end - start)))
+    }
+}
+
+/// When each word is sung, worked out from lines timed only by when they
+/// start, as LRCLIB times them. A line is sung at the song's own pace, in
+/// syllables a second learned from the lines sung back to back, and ends
+/// there rather than crawling on through the pause before the next one; its
+/// words take their share of it by their syllables.
+enum NotchLyricTiming {
+    /// Lines and words arrive this much ahead of their time, so the move to
+    /// a new line has landed as it is sung, as Spotify's do.
+    static let lead: Double = 0.15
+    /// When too few lines are sung back to back to tell, a typical pace.
+    static let defaultPace = 4.5
+    static let paceRange = 2.5...9.0
+
+    /// Syllables a second, from the lines that run straight into the next:
+    /// the brisker of them, since a line followed by a pause reads slower
+    /// than it was sung.
+    static func pace(of lines: [NotchLyricLine]) -> Double {
+        var rates: [Double] = []
+        for (index, line) in lines.enumerated() where index + 1 < lines.count {
+            let count = syllables(in: line.text)
+            let gap = lines[index + 1].time - line.time
+            guard count >= 2, gap >= 0.6, gap <= 8 else { continue }
+            rates.append(Double(count) / gap)
+        }
+        guard rates.count >= 4 else { return defaultPace }
+        rates.sort()
+        let brisk = rates[min(rates.count - 1, Int(Double(rates.count) * 0.75))]
+        return min(paceRange.upperBound, max(paceRange.lowerBound, brisk))
+    }
+
+    /// The words of `line` and when each is sung, `next` being when the
+    /// following line starts. An empty line, an instrumental passage, has none.
+    static func words(of line: NotchLyricLine, next: Double?, pace: Double) -> [NotchLyricWord] {
+        let pieces = split(line.text)
+        guard !pieces.isEmpty else { return [] }
+        let counts = pieces.map { max(1, syllables(in: $0.word)) }
+        let pace = min(paceRange.upperBound, max(paceRange.lowerBound, pace.isFinite ? pace : defaultPace))
+        let spoken = Double(counts.reduce(0, +)) / pace
+        let room = max(0.4, ((next ?? line.time + spoken + 1) - line.time) * 0.92)
+        let sung = min(room, max(0.4, spoken + 0.2))
+        let weights = counts.map { Double($0) + 0.3 }
+        let total = weights.reduce(0, +)
+        var start = line.time
+        return zip(pieces, weights).map { piece, weight in
+            let length = sung * weight / total
+            defer { start += length }
+            return NotchLyricWord(text: piece.text, start: start, end: start + length)
+        }
+    }
+
+    /// Each word with the spaces after it, so the pieces put back together
+    /// are the line as written.
+    static func split(_ text: String) -> [(word: Substring, text: String)] {
+        var pieces: [(word: Substring, text: String)] = []
+        var index = text.startIndex
+        var leading = ""
+        while index < text.endIndex, text[index].isWhitespace {
+            leading.append(text[index])
+            index = text.index(after: index)
+        }
+        while index < text.endIndex {
+            let start = index
+            while index < text.endIndex, !text[index].isWhitespace { index = text.index(after: index) }
+            let word = text[start..<index]
+            while index < text.endIndex, text[index].isWhitespace { index = text.index(after: index) }
+            pieces.append((word, leading + String(text[start..<index])))
+            leading = ""
+        }
+        return pieces
+    }
+
+    /// Roughly how many syllables are sung: a group of vowels each, a silent
+    /// final e left out, each character of Chinese, Japanese and Korean one.
+    static func syllables(in text: some StringProtocol) -> Int {
+        text.split(whereSeparator: \.isWhitespace).reduce(0) { $0 + wordSyllables(Substring($1)) }
+    }
+
+    private static func wordSyllables(_ word: Substring) -> Int {
+        let letters = word.lowercased().filter(\.isLetter)
+        guard !letters.isEmpty else { return word.contains(where: \.isNumber) ? word.filter(\.isNumber).count : 0 }
+        var count = 0
+        var afterVowel = false
+        for character in letters {
+            if isSyllabic(character) {
+                count += 1
+                afterVowel = false
+                continue
+            }
+            let vowel = vowels.contains(character)
+            if vowel, !afterVowel { count += 1 }
+            afterVowel = vowel
+        }
+        if count > 1, letters.hasSuffix("e"), !letters.hasSuffix("le"), !letters.hasSuffix("ee") { count -= 1 }
+        // A script without these vowels: about one syllable in three letters.
+        return count > 0 ? count : max(1, letters.count / 3)
+    }
+
+    private static let vowels = Set("aeiouyàáâãäåæèéêëìíîïòóôõöøœùúûüýÿаеёиоуыэюяіїє")
+
+    private static func isSyllabic(_ character: Character) -> Bool {
+        guard let value = character.unicodeScalars.first?.value else { return false }
+        switch value {
+        case 0x3040...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF: return true
+        default: return false
+        }
+    }
+}
+
 struct NotchLyrics: Equatable {
     let lines: [NotchLyricLine]
     let plain: String

@@ -941,7 +941,7 @@ private final class LyricsClock: ObservableObject {
             guard let self, let playback = NotchMusicService.shared.playback else { return }
             // The same reading of the offset as the island's lyrics: a later
             // offset holds each line back.
-            let position = playback.position(at: Date()) - offset
+            let position = playback.position(at: Date()) - offset + NotchLyricTiming.lead
             let index = (lines.lastIndex { $0.time <= position }) ?? -1
             if index != self.index { self.index = index }
         }
@@ -976,10 +976,11 @@ private struct LockLyricsColumn: View {
         let current = max(clock.index, 0)
         let before = (0..<min(current, lines.count)).reduce(CGFloat(0)) { $0 + (heights[$1] ?? fontSize * 1.25) + spacing }
         let anchor = columnHeight * 0.38
+        let pace = NotchLyricTiming.pace(of: lines)
 
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
-                LockLyricRow(line: line, next: index + 1 < lines.count ? lines[index + 1].time : nil,
+                LockLyricRow(line: line, next: index + 1 < lines.count ? lines[index + 1].time : nil, pace: pace,
                              distance: index - clock.index, offset: offset, fontSize: fontSize)
                     .frame(width: columnWidth - 16, alignment: .leading)
                     .background(GeometryReader { proxy in
@@ -1003,22 +1004,25 @@ private struct LockLyricsColumn: View {
 }
 
 /// A line, the same text whether sung or not, so it never rewraps; the sung
-/// one lights up letter by letter across the time it is sung, so a line that
-/// wraps lights its first row before its second, as it is read.
+/// one lights up word by word as each is sung, at the song's own pace, so a
+/// line that wraps lights its first row before its second, as it is read.
 private struct LockLyricRow: View {
     let line: NotchLyricLine
     let next: Double?
+    let pace: Double
     let distance: Int
     let offset: Double
     var fontSize: CGFloat
 
     var body: some View {
-        let words = line.text.isEmpty ? "♪" : line.text
+        // Worked out once for the line, not on every frame it lights.
+        let words = distance == 0 ? NotchLyricTiming.words(of: line, next: next, pace: pace) : []
         // One view for every line, so becoming the sung one swaps nothing;
         // only the sung line's clock runs.
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: distance != 0)) { context in
             let position = (NotchMusicService.shared.playback?.position(at: context.date) ?? 0) - offset
-            Text(distance == 0 ? lit(words, progress: progress(at: position)) : AttributedString(words))
+                + NotchLyricTiming.lead
+            Text(words.isEmpty ? AttributedString(line.text.isEmpty ? "♪" : line.text) : lit(words, at: position))
         }
         .font(.system(size: fontSize, weight: .bold))
         .foregroundStyle(.white)
@@ -1029,26 +1033,14 @@ private struct LockLyricRow: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.9), value: distance)
     }
 
-    /// How far through its time the line is, from 0 to 1.
-    private func progress(at time: Double) -> Double {
-        let length = max(0.6, min(8, (next ?? line.time + 4) - line.time) * 0.9)
-        return min(1, max(0, (time - line.time) / length))
-    }
-
-    /// The words lit up to `progress` in reading order: the letters sung in
-    /// full white, the one being sung brightening, the rest dim.
-    private func lit(_ words: String, progress: Double) -> AttributedString {
-        let letters = Array(words)
-        let reached = progress * Double(letters.count)
-        let full = min(letters.count, Int(reached))
-        var text = AttributedString(String(letters[0..<full]))
-        if full < letters.count {
-            var current = AttributedString(String(letters[full]))
-            current.foregroundColor = .white.opacity(0.5 + 0.5 * (reached - Double(full)))
-            var rest = AttributedString(String(letters[(full + 1)...]))
-            rest.foregroundColor = .white.opacity(0.5)
-            text += current
-            text += rest
+    /// The words sung in full white, the one being sung brightening as it
+    /// is, the rest dim.
+    private func lit(_ words: [NotchLyricWord], at time: Double) -> AttributedString {
+        var text = AttributedString()
+        for word in words {
+            var piece = AttributedString(word.text)
+            piece.foregroundColor = .white.opacity(0.5 + 0.5 * word.progress(at: time))
+            text += piece
         }
         return text
     }

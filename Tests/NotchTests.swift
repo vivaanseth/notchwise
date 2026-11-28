@@ -1759,6 +1759,7 @@ enum NotchTests {
         NotchWatchTests.run(suite)
         NotchBackdropToneTests.run(suite)
         NotchStatusItemClearanceTests.run(suite)
+        NotchLyricTimingTests.run(suite)
         NotchMascotTests.run(suite)
         NotchMascotHidingContract.run(suite)
         NotchMusicExtrasTests.run(suite)
