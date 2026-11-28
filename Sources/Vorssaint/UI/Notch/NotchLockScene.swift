@@ -60,6 +60,9 @@ final class NotchLockSceneState: ObservableObject {
     /// The player's Spotify library, searching and playlists, in place of
     /// the lyrics while it is open.
     @Published var showsLibrary = false
+    /// Lyrics the person closed stay closed for this song; the next song's
+    /// open on their own again.
+    @Published var hidesLyrics = false
     @Published private(set) var options = NotchLockSceneOptions()
     /// The cover shown: the song's, or while a new song's is still on its way
     /// the last one, so a change of song never drops to black.
@@ -121,6 +124,14 @@ final class NotchLockSceneState: ObservableObject {
                 NotchLyricsService.shared.update(playback: playback, visible: playback != nil)
             }
             .store(in: &subscriptions)
+        hidesLyrics = false
+        NotchMusicService.shared.$playback
+            .map { $0.map(NotchMusicIdentity.init) }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.hidesLyrics = false }
+            .store(in: &subscriptions)
         timer?.invalidate()
         let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.evaluate() }
         RunLoop.main.add(timer, forMode: .common)
@@ -144,7 +155,7 @@ final class NotchLockSceneState: ObservableObject {
         if options.lyrics, style != .off, let playback = NotchMusicService.shared.playback {
             lyrics.update(playback: playback, visible: true)
         }
-        let hasLyrics = options.lyrics && lyrics.state == .ready && lyrics.lyrics?.lines.isEmpty == false
+        let hasLyrics = options.lyrics && lyrics.state == .ready && lyrics.lyrics?.lines.isEmpty == false && !hidesLyrics
         var target = phase
         if isPlayer, showsLibrary {
             // The library takes the lyrics' place beside the cover.
@@ -399,7 +410,7 @@ struct NotchLockSceneView: View {
                         .position(x: panelX + panelWidth / 2, y: art.minY + panelHeight / 2)
                         .transition(.lyricsColumn)
                 }
-                LockLibraryButton(state: state)
+                LockPanelButtons(state: state)
                     .position(x: libraryButtonX(width: width, height: height),
                               y: libraryButtonY(width: width, height: height))
                     .animation(LockMotion.move, value: phase)
@@ -1045,25 +1056,72 @@ private struct LockLyricRow: View {
 
 // MARK: - Spotify library
 
-/// Opens and closes the player's library.
-private struct LockLibraryButton: View {
+/// What goes beside the cover: the lyrics, which open on their own once
+/// found, and the library. Each opens and closes here; the lyrics say while
+/// they are being found, and when there are none.
+private struct LockPanelButtons: View {
     @ObservedObject var state: NotchLockSceneState
+    @ObservedObject private var lyrics = NotchLyricsService.shared
     @ObservedObject private var l10n = L10n.shared
 
+    private var hasLines: Bool { lyrics.state == .ready && lyrics.lyrics?.lines.isEmpty == false }
+    private var lyricsShown: Bool { state.phase == .lyrics && !state.showsLibrary && hasLines && !state.hidesLyrics }
+    /// None for this song: none found, the lookup failed, or an instrumental.
+    private var lyricsMissing: Bool {
+        lyrics.state == .unavailable || lyrics.state == .failed || (lyrics.state == .ready && !hasLines)
+    }
+
     var body: some View {
-        let text = FeatureStrings.notchExtras(l10n.language)
-        Button {
-            withAnimation(LockMotion.move) { state.showsLibrary.toggle() }
-        } label: {
-            Label(state.showsLibrary ? text.lyricsTitle : text.library,
-                  systemImage: state.showsLibrary ? "quote.bubble.fill" : "music.note.list")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 14)
-                .frame(height: 32)
-                .background(.black.opacity(0.35), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-                .contentShape(Capsule())
+        let extras = FeatureStrings.notchExtras(l10n.language)
+        let music = FeatureStrings.notchMusicExtras(l10n.language)
+        HStack(spacing: 8) {
+            if state.options.lyrics {
+                pill(extras.lyricsTitle, symbol: lyricsShown ? "quote.bubble.fill" : "quote.bubble",
+                     selected: lyricsShown, busy: lyrics.state == .loading, dimmed: lyricsMissing, action: toggleLyrics)
+                    .help(lyrics.state == .loading ? music.loading : lyrics.state == .failed ? "\(music.failed) \(music.retry)"
+                          : lyricsMissing ? (lyrics.state == .ready ? music.instrumental : music.unavailable) : extras.lyricsTitle)
+            }
+            pill(extras.library, symbol: "music.note.list", selected: state.showsLibrary, busy: false, dimmed: false) {
+                withAnimation(LockMotion.move) { state.showsLibrary.toggle() }
+            }
+        }
+    }
+
+    /// Back from the library to the lyrics; otherwise open or close them,
+    /// trying again where finding them failed.
+    private func toggleLyrics() {
+        withAnimation(LockMotion.move) {
+            if state.showsLibrary {
+                state.showsLibrary = false
+                state.hidesLyrics = false
+            } else if lyricsShown {
+                state.hidesLyrics = true
+            } else {
+                state.hidesLyrics = false
+                if lyrics.state == .failed { lyrics.retry() }
+            }
+        }
+    }
+
+    private func pill(_ title: String, symbol: String, selected: Bool, busy: Bool, dimmed: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if busy {
+                    ProgressView().controlSize(.small).scaleEffect(0.75).frame(width: 16, height: 16)
+                } else {
+                    Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
+                }
+                Text(title).font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(.white.opacity(dimmed ? 0.45 : 1))
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .background(.black.opacity(0.35), in: Capsule())
+            .background(.white.opacity(selected ? 0.2 : 0), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(selected ? 0.32 : 0.18), lineWidth: 0.5))
+            .contentShape(Capsule())
+            .animation(LockMotion.move, value: selected)
         }
         .buttonStyle(NotchButtonStyle(cornerRadius: 16))
     }
