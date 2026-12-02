@@ -156,6 +156,7 @@ struct IslandUniforms {
     float4 f; // chroma, gain, fade gamma, rim strength
     float4 g; // rim width, rim inset, corner exponent, normal blend b
     float4 h; // softening radius (pt), overlay-only mode, lens centre y (pt), body top (pt)
+    float4 i; // frost mip level deep in the body, body tint
 };
 
 struct VOut {
@@ -169,14 +170,17 @@ vertex VOut islandVertex(uint vid [[vertex_id]]) {
     return o;
 }
 
-/// Backdrop sample with a slight 4-tap softening (radius u.h.x pt).
-inline half3 sampleBackdrop(texture2d<half> bg, constant IslandUniforms& u, float2 pt) {
-    constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear);
+/// Backdrop sample with a 4-tap softening (radius u.h.x pt, wider as it
+/// frosts), read from the mip level `lod`: sharp at the rim, a soft wash deep
+/// in the body.
+inline half3 sampleBackdrop(texture2d<half> bg, constant IslandUniforms& u, float2 pt, float lod) {
+    constexpr sampler s(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
     float2 uv = (u.d.xy + pt) * u.e.xy + u.e.zw;
-    float r = u.h.x;
-    if (r <= 0.01) { return bg.sample(s, uv).rgb; }
+    float r = u.h.x + lod * 2.0;
+    if (r <= 0.01) { return bg.sample(s, uv, level(lod)).rgb; }
     float2 o1 = float2(0.5, 0.86) * r * u.e.xy, o2 = float2(0.86, -0.5) * r * u.e.xy;
-    return (bg.sample(s, uv + o1).rgb + bg.sample(s, uv - o1).rgb + bg.sample(s, uv + o2).rgb + bg.sample(s, uv - o2).rgb) * 0.25h;
+    return (bg.sample(s, uv + o1, level(lod)).rgb + bg.sample(s, uv - o1, level(lod)).rgb
+            + bg.sample(s, uv + o2, level(lod)).rgb + bg.sample(s, uv - o2, level(lod)).rgb) * 0.25h;
 }
 
 fragment half4 islandFragment(VOut in [[stage_in]], constant IslandUniforms& u [[buffer(0)]], texture2d<half> bg [[texture(0)]]) {
@@ -207,7 +211,15 @@ fragment half4 islandFragment(VOut in [[stage_in]], constant IslandUniforms& u [
     float2 nrm = normalize(float2(gx, gy) + float2(1e-6, 1e-6));
 
     float depth = max(-d, 0.0);
-    float fadeT = pow(clamp((p.y - u.d.z) / max(u.d.w - u.d.z, 1.0), 0.0, 1.0), max(u.f.z, 0.05));
+    // Black under the camera, easing out and in over most of the island, so
+    // no line shows where it clears.
+    float fadeLinear = clamp((p.y - u.d.z) / max(u.d.w - u.d.z, 1.0), 0.0, 1.0);
+    float fadeT = pow(fadeLinear * fadeLinear * (3.0 - 2.0 * fadeLinear), max(u.f.z, 0.05));
+    // Softly frosted where the glass bends at its rim, so the bend still
+    // shows but an edge behind it turns to a gradient rather than a curved
+    // line, and fully frosted deeper in, where the windows behind would
+    // otherwise draw their shapes across the island.
+    float frost = max(0.45, smoothstep(0.0, max(u.c.z, 1.0), depth));
     float rimV = u.f.w * exp(-pow((depth - u.g.y) / max(u.g.x, 0.1), 2.0));
 
     if (u.h.y > 0.5) {
@@ -221,12 +233,14 @@ fragment half4 islandFragment(VOut in [[stage_in]], constant IslandUniforms& u [
     float2 dir = lensDirection(p, nrm, float2(x0 + w * 0.5, u.h.z), u.g.w);
     float chroma = u.f.x;
     half3 col;
-    col.r = sampleBackdrop(bg, u, p + dir * D * (1.0 - chroma)).r;
-    col.g = sampleBackdrop(bg, u, p + dir * D).g;
-    col.b = sampleBackdrop(bg, u, p + dir * D * (1.0 + chroma)).b;
+    float lod = frost * u.i.x;
+    col.r = sampleBackdrop(bg, u, p + dir * D * (1.0 - chroma), lod).r;
+    col.g = sampleBackdrop(bg, u, p + dir * D, lod).g;
+    col.b = sampleBackdrop(bg, u, p + dir * D * (1.0 + chroma), lod).b;
 
-    // Black from under the camera, clearing toward the lip, then the thin cyan-white rim.
-    col *= half(u.f.y * fadeT);
+    // Black from under the camera, clearing toward the lip, a light tint deep
+    // in the body so what is on it reads, then the thin cyan-white rim.
+    col *= half(u.f.y * fadeT * (1.0 - u.i.y * frost));
     col += kRimTint * half(rimV);
 
     if (earCover > bodyCover) { col = half3(0.0); }

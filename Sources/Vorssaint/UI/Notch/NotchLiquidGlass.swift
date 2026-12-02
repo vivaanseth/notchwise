@@ -58,16 +58,21 @@ struct GlassLens: Equatable {
                                       rim: 0.35, rimWidth: 0.4, rimInset: 0.45, softening: 0.3, referenceHeight: 186)
 
     /// The island's black fade: fractions of the height, and its gamma.
-    static let fadeStartFraction: CGFloat = 0.144
-    static let fadeEndFraction: CGFloat = 0.752
-    static let fadeGamma: CGFloat = 1.215
+    static let fadeStartFraction: CGFloat = 0.1
+    static let fadeEndFraction: CGFloat = 0.92
+    static let fadeGamma: CGFloat = 1.1
+    /// How far the body's glass is frosted: the mip level read deep inside,
+    /// where what lies behind is a soft wash rather than shapes.
+    static let frostLevel: CGFloat = 3.2
+    /// The body's tint, deep inside, so what is on it reads over a bright window.
+    static let bodyDim: CGFloat = 0.16
 
-    /// Where the black lets go, in points from the top, as the fitted island
-    /// fades: black under the camera, half clear partway down, clear across
-    /// its lower part. What must be read carries its own dark halo there.
+    /// Where the black lets go, in points from the top: black under the
+    /// camera, easing out over most of the island, so no line shows where it
+    /// clears, and clear only toward its lip.
     static func fade(height: CGFloat, strip: CGFloat) -> (start: CGFloat, end: CGFloat) {
-        let start = max(height * fadeStartFraction, strip * 0.7)
-        return (start, max(start + 30, height * fadeEndFraction))
+        let start = max(height * fadeStartFraction, strip)
+        return (start, max(start + 60, height * fadeEndFraction))
     }
 
     /// The same lens for a shape of another height: a smaller shape gets a
@@ -433,6 +438,8 @@ final class ScreenBackdrop {
     private var requestedWindow: CGWindowID = 0
     private var stopWork: DispatchWorkItem?
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
+    /// Builds each reading's smaller copies, on the GPU.
+    private lazy var mipQueue = NotchLiquidGlass.device?.makeCommandQueue()
     /// Views to redraw as each live frame arrives.
     private var listeners: [ObjectIdentifier: () -> Void] = [:]
 
@@ -586,9 +593,10 @@ final class ScreenBackdrop {
             context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                 space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+            // Mipmapped, so the body can read a frosted wash of it cheaply.
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height,
-                                                                      mipmapped: false)
-            descriptor.usage = .shaderRead
+                                                                      mipmapped: true)
+            descriptor.usage = [.shaderRead, .renderTarget]
             descriptor.storageMode = .managed
             // Three in turn, so a reading never writes the one being drawn.
             textures = (0..<3).compactMap { _ in device.makeTexture(descriptor: descriptor) }
@@ -601,6 +609,13 @@ final class ScreenBackdrop {
         nextTexture = (nextTexture + 1) % textures.count
         texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
                         withBytes: pixels, bytesPerRow: context.bytesPerRow)
+        if texture.mipmapLevelCount > 1, let buffer = mipQueue?.makeCommandBuffer(),
+           let blit = buffer.makeBlitCommandEncoder() {
+            blit.generateMipmaps(for: texture)
+            blit.endEncoding()
+            buffer.commit()
+            buffer.waitUntilCompleted()
+        }
         lock.lock()
         liveTexture = texture
         liveRect = local
@@ -663,6 +678,7 @@ private struct IslandUniforms {
     var f: SIMD4<Float>
     var g: SIMD4<Float>
     var h: SIMD4<Float>
+    var i: SIMD4<Float>
 }
 
 /// Draws the glass with the island's shader. With a live capture it bends
@@ -864,7 +880,8 @@ final class IslandGlassNSView: NSView {
             f: SIMD4(Float(lens.chroma), Float(lens.gain), Float(GlassLens.fadeGamma), Float(lens.rim)),
             g: SIMD4(Float(lens.rimWidth), Float(lens.rimInset), Float(p.exponent), Float(lens.normalBlend)),
             h: SIMD4(Float(lens.softening), overlayOnly ? 1 : 0, Float(height * lens.centerYFraction),
-                     p.floating ? 0 : -4000))
+                     p.floating ? 0 : -4000),
+            i: SIMD4(Float(GlassLens.frostLevel), Float(GlassLens.bodyDim), 0, 0))
 
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
