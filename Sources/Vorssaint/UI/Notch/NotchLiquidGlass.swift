@@ -61,11 +61,9 @@ struct GlassLens: Equatable {
     static let fadeStartFraction: CGFloat = 0.1
     static let fadeEndFraction: CGFloat = 0.92
     static let fadeGamma: CGFloat = 1.1
-    /// How far the body's glass is frosted: the mip level read deep inside,
-    /// where what lies behind is a soft wash rather than shapes.
-    static let frostLevel: CGFloat = 3.2
-    /// The body's tint, deep inside, so what is on it reads over a bright window.
-    static let bodyDim: CGFloat = 0.16
+    /// The body's tint, toward its middle, so what is on it reads over a
+    /// bright window while the glass stays clear.
+    static let bodyDim: CGFloat = 0.12
 
     /// Where the black lets go, in points from the top: black under the
     /// camera, easing out over most of the island, so no line shows where it
@@ -438,8 +436,6 @@ final class ScreenBackdrop {
     private var requestedWindow: CGWindowID = 0
     private var stopWork: DispatchWorkItem?
     private let queue = DispatchQueue(label: "notch.glass.backdrop", qos: .userInteractive)
-    /// Builds each reading's smaller copies, on the GPU.
-    private lazy var mipQueue = NotchLiquidGlass.device?.makeCommandQueue()
     /// Views to redraw as each live frame arrives.
     private var listeners: [ObjectIdentifier: () -> Void] = [:]
 
@@ -593,10 +589,9 @@ final class ScreenBackdrop {
             context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                 space: image.colorSpace ?? CGColorSpaceCreateDeviceRGB(),
                                 bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-            // Mipmapped, so the body can read a frosted wash of it cheaply.
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height,
-                                                                      mipmapped: true)
-            descriptor.usage = [.shaderRead, .renderTarget]
+                                                                      mipmapped: false)
+            descriptor.usage = .shaderRead
             descriptor.storageMode = .managed
             // Three in turn, so a reading never writes the one being drawn.
             textures = (0..<3).compactMap { _ in device.makeTexture(descriptor: descriptor) }
@@ -609,13 +604,6 @@ final class ScreenBackdrop {
         nextTexture = (nextTexture + 1) % textures.count
         texture.replace(region: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0,
                         withBytes: pixels, bytesPerRow: context.bytesPerRow)
-        if texture.mipmapLevelCount > 1, let buffer = mipQueue?.makeCommandBuffer(),
-           let blit = buffer.makeBlitCommandEncoder() {
-            blit.generateMipmaps(for: texture)
-            blit.endEncoding()
-            buffer.commit()
-            buffer.waitUntilCompleted()
-        }
         lock.lock()
         liveTexture = texture
         liveRect = local
@@ -881,7 +869,7 @@ final class IslandGlassNSView: NSView {
             g: SIMD4(Float(lens.rimWidth), Float(lens.rimInset), Float(p.exponent), Float(lens.normalBlend)),
             h: SIMD4(Float(lens.softening), overlayOnly ? 1 : 0, Float(height * lens.centerYFraction),
                      p.floating ? 0 : -4000),
-            i: SIMD4(Float(GlassLens.frostLevel), Float(GlassLens.bodyDim), 0, 0))
+            i: SIMD4(Float(GlassLens.bodyDim), 0, 0, 0))
 
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
