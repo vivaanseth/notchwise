@@ -71,6 +71,9 @@ final class VORuntime: NSObject {
         if !harness {
             VOHandy.removeAppHook()
             VOVocabularyMemory.shared.refreshIfDue()
+            // The assistant comes back for the check-ins it was asked for.
+            VOCheckIns.shared.onDue = { VOAssistantController.shared.checkIn($0) }
+            VOCheckIns.shared.start()
         }
         // The snapshot tool only draws, and a self-test without models only
         // runs lookups, so they leave the models alone: no

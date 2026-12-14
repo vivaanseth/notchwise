@@ -30,6 +30,10 @@ struct VOAssistantTurn: Identifiable, Equatable {
     var thinking = true
     var usedScreen = false
     var via = ""          // which brain answered, and why if it wasn't the local one
+    /// Next asks offered under the answer, one tap away.
+    var followups: [String] = []
+    /// Brought up by a check-in come due, not asked just now.
+    var checkIn = false
 }
 
 /// Agent Mode: hold ⌘ (or type into the notch), say what you want, and VoiceOS answers out loud
@@ -67,6 +71,8 @@ final class VOAssistantController: ObservableObject {
     private var running: Task<Void, Never>?
     /// The island closed the page itself, so closing must not ask it again.
     private var closingFromIsland = false
+    /// The local model thinking of follow-ups, after an answer.
+    private var followupTask: Task<Void, Never>?
 
     // MARK: - Open / close
 
@@ -227,19 +233,21 @@ final class VOAssistantController: ObservableObject {
 
     /// `voice` when the words were heard rather than typed: typed, its names
     /// are learned as written; heard, the answer's spellings are.
-    func submit(_ raw: String, voice: Bool = false) {
+    func submit(_ raw: String, voice: Bool = false, checkIn: VOCheckIn? = nil) {
         let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
-        if !voice, !dryRun { VOVocabularyMemory.shared.learnTyped(query) }
+        if !voice, checkIn == nil, !dryRun { VOVocabularyMemory.shared.learnTyped(query) }
+        followupTask?.cancel()
         input = ""
         live = ""
         hint = nil
         lastActivity = Date()
         if context == nil { context = VOAccessibility.frontContext() }
-        if screenshot == nil && wantsScreenshot { screenshot = Task { await VOScreenGrab.captureAroundCursor() } }
+        if checkIn == nil, screenshot == nil, wantsScreenshot { screenshot = Task { await VOScreenGrab.captureAroundCursor() } }
         let provider = settings.agentProvider
         VOLocalModels.shared.startAhead(if: provider.isLocal)
-        let turn = VOAssistantTurn(query: query, provider: provider)
+        var turn = VOAssistantTurn(query: query, provider: provider)
+        turn.checkIn = checkIn != nil
         let history = Array(turns.suffix(6))
         turns.append(turn)
         if turns.count > 20 { turns.removeFirst(turns.count - 20) }
@@ -251,7 +259,49 @@ final class VOAssistantController: ObservableObject {
         let shotTask = screenshot
         screenshot = nil
         let spoken = Date().timeIntervalSince(listenStarted)
-        running = Task { await run(turnID: turn.id, query: query, provider: provider, ctx: ctx, history: history, shot: shotTask, spoken: spoken, voice: voice) }
+        // A check-in tells the model what it is for: the words that set it,
+        // and that it is due now.
+        let asked = checkIn.map { c in
+            "(A check-in the user set at \(c.created.formatted(date: .omitted, time: .shortened)), saying \"\(c.asked)\". It is due now.) \(query)"
+        } ?? query
+        running = Task { await run(turnID: turn.id, query: asked, provider: provider, ctx: ctx, history: history, shot: shotTask,
+                                   spoken: spoken, voice: voice, checkIn: checkIn != nil) }
+    }
+
+    /// A check-in come due: the island opens and the assistant takes it up
+    /// as if just asked. Not while the person is talking, typing or waiting
+    /// on an answer; it is tried again shortly.
+    func checkIn(_ c: VOCheckIn) -> Bool {
+        guard phase != .listening, phase != .transcribing, !turns.contains(where: \.thinking), !VOIsland.isTyping else { return false }
+        if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll() }
+        VOSounds.checkIn()
+        open(focus: false)
+        submit(c.prompt, checkIn: c)
+        return true
+    }
+
+    /// Hands a question to Freebuff: copied, with Freebuff opened.
+    func askFreebuff(_ turn: VOAssistantTurn) {
+        Task {
+            do { hint = try await VOFreebuff.handOff(turn.query) + "." } catch { hint = error.localizedDescription }
+            lastActivity = Date()
+            scheduleAutoCollapse()
+        }
+    }
+
+    /// Under the last answer, an Ask Freebuff for a question that was
+    /// answered (not one that only did something), while Freebuff is on.
+    func offersFreebuff(for turn: VOAssistantTurn) -> Bool {
+        settings.isEnabled(.freebuff) && !turn.checkIn && !turn.thinking && VOFreebuff.isInstalled
+            && turn.actions.allSatisfy { $0.action.type == "web_search" }
+    }
+
+    /// The follow-ups shown under the last answer are let go of with it.
+    func startNewConversation() {
+        followupTask?.cancel()
+        turns.removeAll()
+        showsConversation = false
+        phase = .idle
     }
 
     /// Screenshots add ~5–10s per request, so only send one when the request points at something on screen.
@@ -271,14 +321,17 @@ final class VOAssistantController: ObservableObject {
     var dryRun = false
 
     private func run(turnID: UUID, query: String, provider: VOProviderID, ctx: VOFrontContext, history: [VOAssistantTurn],
-                     shot: Task<URL?, Never>?, spoken: Double, voice: Bool = false) async {
+                     shot: Task<URL?, Never>?, spoken: Double, voice: Bool = false, checkIn: Bool = false) async {
         // Route: the local model handles almost everything; the cloud AI only gets what genuinely needs it.
         var route = provider
         var routeModel: String? = nil
         var reason: String? = nil
-        let lookup = VOBrainRouter.lookup(query)
-        let wantsScreen = lookup == nil && (provider.isLocal ? Self.pointsAtScreen(query) : Self.refersToScreen(query)) && shot != nil
-        if provider.isLocal, lookup == nil, let r = VOBrainRouter.reasonToEscalate(query: query, hasImage: wantsScreen, selection: ctx.selectedText) {
+        // "Ask Freebuff …" goes to Freebuff itself, with no model asked.
+        let handoff = checkIn ? nil : freebuffHandoff(query, history: history)
+        let lookup = handoff == nil && !checkIn ? VOBrainRouter.lookup(query) : nil
+        let direct = handoff != nil || lookup != nil
+        let wantsScreen = !direct && (provider.isLocal ? Self.pointsAtScreen(query) : Self.refersToScreen(query)) && shot != nil
+        if provider.isLocal, !direct, let r = VOBrainRouter.reasonToEscalate(query: query, hasImage: wantsScreen, selection: ctx.selectedText) {
             if let target = VOBrainRouter.escalationTarget() {
                 route = target.provider
                 routeModel = target.model
@@ -313,7 +366,14 @@ final class VOAssistantController: ObservableObject {
         VOAssistantVoice.shared.beginStream()
         do {
             var parsed: Parsed
-            if let found = lookup {
+            if let handoff {
+                if let image { try? FileManager.default.removeItem(at: image) }
+                route = .ollama
+                routeModel = nil
+                reason = nil
+                update(turnID) { $0.provider = .ollama; $0.via = "Freebuff" }
+                parsed = handoff
+            } else if let found = lookup {
                 // A lookup is a search, opened at once; no model is asked.
                 if let image { try? FileManager.default.removeItem(at: image) }
                 route = .ollama
@@ -347,7 +407,11 @@ final class VOAssistantController: ObservableObject {
             }
             if let image { try? FileManager.default.removeItem(at: image) }
             // A lookup already looked; a model's answer gets the same care.
-            if lookup == nil { parsed.actions = await VOBrainRouter.refineOpens(parsed.actions, query: query) }
+            if !direct { parsed.actions = await VOBrainRouter.refineOpens(parsed.actions, query: query) }
+            // A check-in's time is the one the person said. One come due
+            // never sets another, so it can't repeat on its own.
+            parsed.actions = checkIn ? parsed.actions.filter { $0.type != "check_in" }
+                : VOCheckIns.resolve(parsed.actions, query: query)
 
             let items: [VOAssistantActionItem] = parsed.actions.compactMap { a in
                 guard VOActionKit.knownTypes.contains(a.type) else { return nil }
@@ -355,10 +419,12 @@ final class VOAssistantController: ObservableObject {
                 if let cap = spec.capability, !settings.isEnabled(cap) { return nil }
                 return VOAssistantActionItem(action: a, state: spec.confirm ? .needsConfirm : .running)
             }
+            let offered = settings.isEnabled(.followups) && !direct ? Self.cleanFollowups(parsed.followups, query: query) : []
             update(turnID) {
                 $0.say = parsed.say
                 $0.detail = parsed.detail
                 $0.actions = items
+                $0.followups = offered
                 $0.thinking = false
             }
             // What it understood the words to mean, as "mr beast" written
@@ -373,14 +439,22 @@ final class VOAssistantController: ObservableObject {
             parsed.remember.forEach { settings.addMemory($0) }
             phase = .answered
             lastActivity = Date()
-            VOAssistantVoice.shared.finishStream(parsed.say) { [weak self] in self?.scheduleAutoCollapse() }
+            // The local model thinks of follow-ups once the answer has been
+            // said, so it never slows the answer or the voice.
+            let suggest = route.isLocal && !direct && offered.isEmpty && settings.isEnabled(.followups) && !parsed.say.isEmpty
+            let did = parsed.actions.map { a in [a.type, a["name"], a["site"], a["query"], a["title"]].filter { !$0.isEmpty }.joined(separator: " ") }
+            let said = parsed.say
+            VOAssistantVoice.shared.finishStream(said) { [weak self] in
+                self?.scheduleAutoCollapse()
+                if suggest { self?.suggestFollowups(turnID: turnID, query: query, say: said, did: did) }
+            }
             for item in items where item.state == .running {
                 if dryRun { updateAction(turnID, item.id) { $0.state = .done("(dry run — not executed)") }; continue }
                 await perform(turnID: turnID, actionID: item.id, secondary: false)
             }
             VOHistoryStore.shared.add(VOHistoryItem(mode: .agent, appName: ctx.appName, bundleID: ctx.bundleID, transcript: query,
                                                 output: [parsed.say, parsed.detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n"),
-                                                provider: lookup != nil ? "Search"
+                                                provider: handoff != nil ? "Freebuff" : lookup != nil ? "Search"
                                                     : Self.label(route, model: routeModel, reason: reason), duration: min(spoken, 120),
                                                 words: VOTextCleaner.wordCount(query), polished: true))
         } catch {
@@ -466,6 +540,49 @@ final class VOAssistantController: ObservableObject {
         var parsed = Self.parse(raw)
         parsed.escalate = false
         return parsed
+    }
+
+    /// "Ask Freebuff how tides work": handed to Freebuff, copied to paste.
+    /// "Ask Freebuff instead" hands over the question before it.
+    private func freebuffHandoff(_ query: String, history: [VOAssistantTurn]) -> Parsed? {
+        guard settings.isEnabled(.freebuff), let asked = VOFreebuff.question(in: query) else { return nil }
+        let question = asked.isEmpty ? (history.last(where: { !$0.checkIn })?.query ?? "") : asked
+        let say = question.isEmpty ? "Opening Freebuff." : "Over to Freebuff. Your question is copied, so just paste it in."
+        return Parsed(say: say, detail: nil, actions: [VOAssistantAction(type: "ask_freebuff", fields: ["prompt": question])], remember: [])
+    }
+
+    /// Asks the local model for a few next asks, in the background; a new
+    /// question cancels it.
+    private func suggestFollowups(turnID: UUID, query: String, say: String, did: [String]) {
+        followupTask?.cancel()
+        followupTask = Task { [weak self] in
+            guard let raw = try? await VOProviderManager.shared.complete(
+                .ollama, system: VOLocalPrompts.agentSystem(),
+                prompt: VOLocalPrompts.followupsUser(query: query, say: say, did: did),
+                jsonSchema: VOLocalPrompts.followupsSchema, maxTokens: 80, timeout: 40
+            ), !Task.isCancelled, let self else { return }
+            let list = Self.cleanFollowups(Self.jsonObjects(in: raw).last?["followups"], query: query)
+            guard !list.isEmpty else { return }
+            self.update(turnID) { $0.followups = list }
+        }
+    }
+
+    /// At most three short asks, none the question itself or a repeat.
+    nonisolated static func cleanFollowups(_ raw: Any?, query: String) -> [String] {
+        let items: [String]
+        if let strings = raw as? [String] { items = strings }
+        else if let objects = raw as? [[String: Any]] { items = objects.compactMap { ($0["prompt"] ?? $0["label"]) as? String } }
+        else { return [] }
+        var out: [String] = []
+        let asked = query.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+        for item in items {
+            let t = item.trimmingCharacters(in: .whitespacesAndNewlines)
+            let key = t.lowercased().trimmingCharacters(in: .punctuationCharacters.union(.whitespaces))
+            guard !t.isEmpty, t.count <= 80, key != asked, !out.contains(where: { $0.lowercased() == t.lowercased() }) else { continue }
+            out.append(t)
+            if out.count == 3 { break }
+        }
+        return out
     }
 
     /// "Local · qwen2.5:1.5b" or "Claude haiku · long writing".
@@ -576,6 +693,8 @@ final class VOAssistantController: ObservableObject {
             add(nil, #"{"type":"replace_selection","text":"…"}  — replace the user's selected text (rewrite, translate, fix)"#)
         }
         add(nil, #"{"type":"copy_text","text":"…"}  — copy text to the clipboard"#)
+        add(.checkIns, #"{"type":"check_in","minutes":"20","prompt":"what to do or ask then"}  — come back to the user later on your own (use "at" with an ISO time instead of "minutes" for a clock time). Use when they say check in, check back, follow up or come back to me; for "remind me", use create_reminder"#)
+        add(.freebuff, #"{"type":"ask_freebuff","prompt":"the question"}  — hand the question to the Freebuff app, only when the user asks for Freebuff"#)
 
         let memory = settings.memories.isEmpty ? "" : "\nWhat you know about the user:\n" + settings.memories.map { "- \($0)" }.joined(separator: "\n")
         let screen = hasImage ? """
@@ -596,7 +715,7 @@ final class VOAssistantController: ObservableObject {
         You have no tools and must not write tool or function-call syntax (no <function_calls>, no XML). \
         VoiceOS performs the actions you list in the JSON itself.
         Respond with ONLY one JSON object — no code fences, no text before or after it:
-        {"say": string, "detail": string (optional), "actions": array (optional), "remember": array of strings (optional)}
+        {"say": string, "detail": string (optional), "actions": array (optional), "remember": array of strings (optional), "followups": array of strings (optional)}
 
         - "say": what you say out loud. One or two short, natural, conversational sentences. No markdown, lists or URLs. \
         When you take an action, say what you did or prepared ("Drafted a reply to Maya — take a look.").
@@ -605,7 +724,9 @@ final class VOAssistantController: ObservableObject {
         \(actions.joined(separator: "\n"))
           Use ISO 8601 local times for dates and times. Use people's names exactly as the user said them — VoiceOS looks them up in Contacts. \
         Write message and email bodies in the user's voice, ready to send. Anything that sends or changes something is shown to the user for confirmation first, so propose it confidently.
-        - "remember": optional short durable facts the user just revealed about themselves or their preferences (e.g. "Manager is Tommy"). Usually omit.\(screen)\(promptTip)
+        - "remember": optional short durable facts the user just revealed about themselves or their preferences (e.g. "Manager is Tommy"). Usually omit.
+        - "followups": optional, up to 3 short next requests the user might say to you next, in their words ("Play MrBeast's latest video"). \
+        Each one something you can do, naming things in full (never "it", "him" or "that"), not a task for the user and not a repeat of what was asked. Omit when nothing natural follows.\(screen)\(promptTip)
         Do exactly what was asked, the way a person at the keyboard would. "Open X", "go to X" or "pull up X on YouTube" means X's own page: use open_page, \
         never a search-results link and never web_search. "Play" or "watch" something means the video itself (open_page with kind "video"). \
         Use web_search only when the user asks to search or wants information you don't have. Don't ask a follow-up question when a sensible default exists.\(vocabulary)
@@ -638,6 +759,7 @@ final class VOAssistantController: ObservableObject {
         var actions: [VOAssistantAction]
         var remember: [String]
         var escalate = false
+        var followups: [Any] = []
     }
 
     /// Every balanced top-level {...} in the text (string-aware), in order.
@@ -678,7 +800,8 @@ final class VOAssistantController: ObservableObject {
             var say = (obj["say"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let escalate = obj["escalate"] as? Bool ?? false
             if say.isEmpty && detail == nil && !escalate { say = actions.isEmpty ? "Done." : "Here's what I've got." }
-            return Parsed(say: say, detail: detail, actions: actions, remember: obj["remember"] as? [String] ?? [], escalate: escalate)
+            return Parsed(say: say, detail: detail, actions: actions, remember: obj["remember"] as? [String] ?? [], escalate: escalate,
+                          followups: obj["followups"] as? [Any] ?? [])
         }
         // Truncated or malformed JSON: salvage the spoken line rather than showing raw JSON.
         if t.hasPrefix("{") {

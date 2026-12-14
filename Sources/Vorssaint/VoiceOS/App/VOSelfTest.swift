@@ -89,7 +89,12 @@ enum VOSelfTest {
         ]
         for q in queries {
             // Anything but a lookup goes to a model, and asking the local one starts Ollama.
-            if skipsModels, VOBrainRouter.lookup(q) == nil {
+            // A time said for a check-in, and a question for Freebuff, are
+            // read without a model.
+            if let when = VOCheckIns.spokenTime(in: q) {
+                log += "== Check-in time\nquery:  \(q)\nwhen:   \(VOCheckIns.isoLocal(when)) (in \(Int(when.timeIntervalSinceNow / 60 + 0.5)) min)\n\n"
+            }
+            if skipsModels, VOBrainRouter.lookup(q) == nil, VOFreebuff.question(in: q) == nil {
                 log += "== Skipped (needs a model)\nquery:  \(q)\n\n"
                 continue
             }
@@ -99,11 +104,18 @@ enum VOSelfTest {
             while agent.turns.last?.thinking ?? false, Date().timeIntervalSince(t0) < 120 {
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
+            // The local model's follow-ups come once the answer is said.
+            let answered = Date()
+            while agent.turns.last?.via.hasPrefix("Local") ?? false, agent.turns.last?.followups.isEmpty ?? false,
+                  Date().timeIntervalSince(answered) < 25 {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
             if let turn = agent.turns.last {
                 log += String(format: "== Assistant (%.1fs) via %@\nquery:  %@\nsay:    %@\n", locale: Locale(identifier: "en_US_POSIX"), Date().timeIntervalSince(t0), turn.via, q, turn.say)
                 if let d = turn.detail { log += "detail: \(d.prefix(200))…\n" }
                 if let e = turn.error { log += "error:  \(e)\n" }
                 for a in turn.actions { log += "action: \(a.action.type) \(a.action.fields) state=\(a.state)\n" }
+                if !turn.followups.isEmpty { log += "next:   \(turn.followups.joined(separator: " / "))\n" }
                 log += "\n"
             }
             agent.close()

@@ -26,6 +26,7 @@ struct VOAppsView: View {
                 ForEach(VOProviderID.allCases) { p in
                     if p.isLocal { VOLocalAICard() } else { VOProviderCard(provider: p) }
                 }
+                VOFreebuffCard()
             } else {
                 VOMacAppsGrid()
             }
@@ -34,6 +35,49 @@ struct VOAppsView: View {
             providers.refreshAll()
             if providers.planUsage.isEmpty { providers.refreshUsage() }
         }
+    }
+}
+
+/// Freebuff, a free AI paid for by the ads in its own apps. Its terms keep
+/// the free models inside those apps, so it never answers in Notchwise:
+/// questions are handed over to it, copied, with Freebuff open.
+struct VOFreebuffCard: View {
+    @ObservedObject private var settings = VOSettings.shared
+    @State private var installed = VOFreebuff.isInstalled
+
+    var body: some View {
+        VOCard {
+            HStack(spacing: 14) {
+                VOAppIconView(bundleID: VOFreebuff.bundleID, symbol: VOAssistantCapability.freebuff.symbol, size: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 8) {
+                        Text("Freebuff").font(.system(size: 17, weight: .semibold))
+                        Text("Free, with ads").font(.system(size: 13)).foregroundColor(VOTheme.tertiary)
+                    }
+                    HStack(spacing: 6) {
+                        VOStatusDot(color: installed ? VOTheme.green : VOTheme.tertiary)
+                        Text(installed ? "Freebuff for Mac is installed" : "Opens Freebuff's web chat")
+                            .font(.system(size: 12.5)).foregroundColor(VOTheme.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                VOToggle(isOn: Binding(get: { settings.isEnabled(.freebuff) }, set: { settings.setEnabled(.freebuff, $0) }))
+            }
+            Text("Freebuff's free models may only be used inside Freebuff's own apps, where its ads pay for them, so Notchwise doesn't answer with them. It hands your question over instead: say \"ask Freebuff\" and the question, or tap Ask Freebuff under an answer, and Freebuff opens with the question copied, ready to paste.")
+                .font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Spacer()
+                if installed {
+                    Button("Open Freebuff") { Task { _ = try? await VOFreebuff.handOff("") } }
+                        .buttonStyle(VOSecondaryButtonStyle())
+                } else {
+                    Button("Get Freebuff") { NSWorkspace.shared.open(VOFreebuff.home) }
+                        .buttonStyle(VOSecondaryButtonStyle())
+                }
+            }
+        }
+        .onAppear { installed = VOFreebuff.isInstalled }
     }
 }
 

@@ -56,6 +56,8 @@ enum VOBrainRouter {
         case "open_app", "open_url", "open_page": return has(#"\b(open|launch|start|go to|show me|pull up|take me to|bring up|visit|play|watch|navigate)\b"#)
         case "find_files": return has(#"\b(find|where is|locate|look for)\b.*\b(file|pdf|doc|document|deck|folder|photo|screenshot|spreadsheet)s?\b"#)
         case "type_text": return has(#"\b(type|write|draft|reply|respond|insert|paste|put)\b"#)
+        case "check_in": return has(#"\b(check (in|back|on)|follow(-| )?up|come back|get back to me|ask me|nudge me|ping me)\b"#)
+        case "ask_freebuff": return has(#"\bfree\s?buff"#)
         default: return true
         }
     }

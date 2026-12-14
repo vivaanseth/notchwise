@@ -96,6 +96,12 @@ enum VOActionKit {
         case "type_text", "replace_selection":
             return VOActionSpec(title: "Writing it for you", appName: "Text", bundleID: nil, symbol: "keyboard", fields: [("Text", "text", true)],
                               primary: "Insert", secondary: nil, confirm: false, capability: nil)
+        case "check_in":
+            return VOActionSpec(title: "Setting a check-in", appName: "Notchwise", bundleID: nil, symbol: "clock.arrow.circlepath",
+                              fields: [("Then", "prompt", true)], primary: "Set", secondary: nil, confirm: false, capability: .checkIns)
+        case "ask_freebuff":
+            return VOActionSpec(title: "Handing it to Freebuff", appName: "Freebuff", bundleID: VOFreebuff.bundleID, symbol: "arrow.up.forward.app",
+                              fields: [("Question", "prompt", true)], primary: "Open", secondary: nil, confirm: false, capability: .freebuff)
         case "copy_text":
             return VOActionSpec(title: "Copied to clipboard", appName: "Clipboard", bundleID: nil, symbol: "doc.on.clipboard", fields: [("Text", "text", true)],
                               primary: "Copy", secondary: nil, confirm: false, capability: nil)
@@ -106,7 +112,8 @@ enum VOActionKit {
     }
 
     static let knownTypes: Set<String> = ["send_message", "send_email", "create_event", "create_reminder", "create_note", "run_shortcut",
-                                          "code_task", "web_search", "open_url", "open_page", "open_app", "find_files", "type_text", "replace_selection", "copy_text"]
+                                          "code_task", "web_search", "open_url", "open_page", "open_app", "find_files", "type_text", "replace_selection", "copy_text",
+                                          "check_in", "ask_freebuff"]
 
     // MARK: - Execute
 
@@ -243,6 +250,16 @@ enum VOActionKit {
             try await Task.sleep(nanoseconds: 180_000_000)
             VOTextInserter.insert(a["text"])
             return VOActionOutcome(message: "Inserted into \(NSWorkspace.shared.frontmostApplication?.localizedName ?? "your app")")
+
+        case "check_in":
+            guard let due = VODateParse.parse(a["at"]) else {
+                throw VOError("Tell me when to check in, like \"in 20 minutes\" or \"at 5pm\".")
+            }
+            let item = try VOCheckIns.shared.add(due: due, prompt: a["prompt"], asked: a["asked"])
+            return VOActionOutcome(message: "Check-in set · \(VODateParse.friendly(item.due))")
+
+        case "ask_freebuff":
+            return VOActionOutcome(message: try await VOFreebuff.handOff(a["prompt"]))
 
         case "copy_text":
             NSPasteboard.general.clearContents()

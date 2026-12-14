@@ -142,6 +142,8 @@ enum VOSounds {
     static func start() { play("Tink") }
     static func stop() { play("Pop") }
     static func error() { play("Basso") }
+    /// A check-in come due.
+    static func checkIn() { play("Glass") }
 
     private static func play(_ name: String) {
         guard VOSettings.shared.playSounds else { return }

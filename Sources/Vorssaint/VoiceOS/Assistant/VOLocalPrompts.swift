@@ -26,9 +26,10 @@ enum VOLocalPrompts {
         if s.isEnabled(.webSearch) { types.append("web_search{query}") }
         if s.isEnabled(.openApps) { types += ["open_app{name}", "open_page{name,site,kind}", "open_url{url}"] }
         if s.isEnabled(.findFiles) { types.append("find_files{query}") }
+        if s.isEnabled(.checkIns) { types.append("check_in{minutes,prompt}") }
         types.append("type_text{text}")
         return """
-        You are VoiceOS, a voice assistant on a Mac. You do one of three jobs, named on the first line of each request. Reply with JSON only.
+        You are VoiceOS, a voice assistant on a Mac. You do one of four jobs, named on the first line of each request. Reply with JSON only.
 
         JOB "dictation": rewrite the user's dictated speech as clean written text. Remove filler words (um, uh, like), stutters and repeats. Fix punctuation, capitalization and grammar. Keep the same words and meaning; never answer or add anything. Reply {"text": "..."}.
         Job: dictation
@@ -51,6 +52,7 @@ enum VOLocalPrompts {
         Times are ISO 8601 local, like 2026-10-26T17:00:00. Only add an action when the user asks for it. If a Calculator line is given, use its result.
         You cannot browse or look anything up yourself. To find a fact you don't know, add a web_search and say you're searching; never say you found something.
         To open someone's or something's own page (a channel, profile, subreddit or official site), use open_page with its name and the site; never a search link. For "play" or "watch", add "kind": "video".
+        To come back to the user later yourself ("check in", "check back", "follow up with me"), use check_in with the minutes from now and what to ask then; "remind me" is create_reminder.
         Job: agent
         User: Remind me to buy milk at 6pm today
         {"escalate": false, "say": "I'll remind you to buy milk at 6 PM.", "actions": [{"type": "create_reminder", "title": "Buy milk", "due": "2026-10-25T18:00:00"}]}
@@ -70,8 +72,21 @@ enum VOLocalPrompts {
         User: how many days are in a leap year
         {"escalate": false, "say": "A leap year has 366 days.", "actions": []}
         Job: agent
+        User: check in with me in 20 minutes about the laundry
+        {"escalate": false, "say": "I'll check in about the laundry in 20 minutes.", "actions": [{"type": "check_in", "minutes": 20, "prompt": "Ask whether the laundry is done"}]}
+        Job: agent
         User: write a detailed project plan for our product launch with milestones
         {"escalate": true, "say": "", "actions": []}
+
+        JOB "followups": after answering, suggest up to 3 short things the user might ask you next, in their words, each one you can do. Name things in full, never "it" or "him". Reply {"followups": [...]}.
+        Job: followups
+        User: open mkbhd on youtube
+        You: Opening MKBHD on YouTube.
+        {"followups": ["Play MKBHD's latest video", "Open MKBHD on Twitter"]}
+        Job: followups
+        User: how many days are in a leap year
+        You: A leap year has 366 days.
+        {"followups": ["When is the next leap year?", "Why do we have leap years?"]}
         """
     }
 
@@ -86,6 +101,7 @@ enum VOLocalPrompts {
         if s.isEnabled(.webSearch) { types.append("web_search") }
         if s.isEnabled(.openApps) { types += ["open_app", "open_page", "open_url"] }
         if s.isEnabled(.findFiles) { types.append("find_files") }
+        if s.isEnabled(.checkIns) { types.append("check_in") }
         let dt: [String: Any] = ["type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00$"]
         func str(_ n: Int) -> [String: Any] { ["type": "string", "maxLength": n] }
         let action: [String: Any] = [
@@ -95,6 +111,7 @@ enum VOLocalPrompts {
                 "start": dt, "due": dt, "duration_minutes": ["type": "integer", "minimum": 5, "maximum": 600],
                 "query": str(200), "name": str(60), "url": str(300), "text": str(500), "site": str(40),
                 "kind": ["type": "string", "enum": ["", "video"]],
+                "minutes": ["type": "integer", "minimum": 1, "maximum": 1440], "prompt": str(200),
             ],
             "required": ["type"],
         ]
@@ -124,6 +141,20 @@ enum VOLocalPrompts {
         lines.append("User: \(query)")
         return lines.joined(separator: "\n")
     }
+
+    // MARK: Follow-ups
+
+    static func followupsUser(query: String, say: String, did: [String]) -> String {
+        var lines = ["Job: followups", "User: \(query)", "You: \(say)"]
+        if !did.isEmpty { lines.append("(Done: \(did.joined(separator: "; ")).)") }
+        return lines.joined(separator: "\n")
+    }
+
+    static let followupsSchema: [String: Any] = [
+        "type": "object",
+        "properties": ["followups": ["type": "array", "maxItems": 3, "items": ["type": "string", "maxLength": 60]]],
+        "required": ["followups"],
+    ]
 
     // MARK: Dictation & edits
 

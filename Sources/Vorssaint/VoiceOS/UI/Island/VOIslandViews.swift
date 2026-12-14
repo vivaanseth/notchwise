@@ -94,9 +94,7 @@ struct VOVoicePage: View {
             if showsHub { NotchHomeEditButton() }
             if assistant, agent.showsConversation {
                 NotchIconButton(symbol: "square.and.pencil", title: "New conversation") {
-                    agent.turns.removeAll()
-                    agent.showsConversation = false
-                    agent.phase = .idle
+                    agent.startNewConversation()
                 }
             }
             NotchIconButton(symbol: "xmark", title: "Close (Esc)") { agent.close() }
@@ -121,6 +119,7 @@ private struct VOExpandedNotch: View {
     @ObservedObject private var agent = VOAssistantController.shared
     @ObservedObject private var voice = VOAssistantVoice.shared
     @ObservedObject private var settings = VOSettings.shared
+    @ObservedObject private var checkIns = VOCheckIns.shared
     @FocusState private var focused: Bool
     @State private var turnsHeight: CGFloat = 0
 
@@ -152,7 +151,11 @@ private struct VOExpandedNotch: View {
                 }
                 .padding(.top, 10)
             }
-            inputRow.padding(.top, agent.showsConversation ? 14 : 2)
+            if !checkIns.pending.isEmpty {
+                VOCheckInList(items: Array(checkIns.pending.prefix(3)), more: max(0, checkIns.pending.count - 3))
+                    .padding(.top, agent.showsConversation ? 14 : 2)
+            }
+            inputRow.padding(.top, agent.showsConversation || !checkIns.pending.isEmpty ? 14 : 2)
         }
         .padding(.horizontal, 8)
         .onChange(of: agent.focusToken) { _, _ in focused = true }
@@ -220,16 +223,29 @@ private struct VOTurnView: View {
     @ObservedObject private var voice = VOAssistantVoice.shared
     @ObservedObject private var agent = VOAssistantController.shared
 
+    private var isLast: Bool { agent.turns.last?.id == turn.id }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(turn.query)
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(NotchStyle.primary)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(NotchStyle.control, in: RoundedRectangle(cornerRadius: NotchStyle.Radius.card, style: .continuous))
-                .textSelection(.enabled)
+            if turn.checkIn {
+                // Not asked just now: the assistant came back on its own.
+                HStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 13, weight: .semibold))
+                    Text("Check-in").font(NotchStyle.Typeface.headline)
+                    Text(turn.query).font(.system(size: 14)).foregroundStyle(NotchStyle.tertiary).lineLimit(1)
+                }
+                .foregroundStyle(NotchStyle.secondary)
+                .padding(.leading, 2)
+            } else {
+                Text(turn.query)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(NotchStyle.primary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(NotchStyle.control, in: RoundedRectangle(cornerRadius: NotchStyle.Radius.card, style: .continuous))
+                    .textSelection(.enabled)
+            }
 
             if turn.thinking && turn.say.isEmpty {
                 HStack(spacing: 10) {
@@ -258,7 +274,38 @@ private struct VOTurnView: View {
                 }
                 .padding(.leading, 2)
             }
+            if isLast, !turn.thinking, !turn.followups.isEmpty || agent.offersFreebuff(for: turn) {
+                nextAsks
+            }
         }
+    }
+
+    /// What might come next, one tap away, and the question handed to
+    /// Freebuff, as Freebuff offers its own next prompts as cards.
+    private var nextAsks: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(turn.followups, id: \.self) { ask in
+                Button { agent.submit(ask) } label: {
+                    HStack(spacing: 7) {
+                        Image(systemName: "arrow.turn.down.right").font(.system(size: 11, weight: .bold)).foregroundStyle(NotchStyle.tertiary)
+                        Text(ask)
+                    }
+                }
+                .buttonStyle(NotchCapsuleButtonStyle())
+                .help(ask)
+            }
+            if agent.offersFreebuff(for: turn) {
+                Button { agent.askFreebuff(turn) } label: {
+                    HStack(spacing: 7) {
+                        VOAppIconView(bundleID: VOFreebuff.bundleID, symbol: VOAssistantCapability.freebuff.symbol, size: 16)
+                        Text("Ask Freebuff")
+                    }
+                }
+                .buttonStyle(NotchCapsuleButtonStyle())
+                .help("Copy the question and open Freebuff")
+            }
+        }
+        .transition(.opacity)
     }
 
     private var spoken: some View {
@@ -270,6 +317,38 @@ private struct VOTurnView: View {
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
+    }
+}
+
+/// Check-ins still to come, each with its time and what it's for, and a
+/// way to call it off.
+private struct VOCheckInList: View {
+    let items: [VOCheckIn]
+    let more: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(items) { item in
+                HStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(NotchStyle.secondary)
+                    Text(VODateParse.friendly(item.due)).font(NotchStyle.Typeface.caption).foregroundStyle(NotchStyle.secondary)
+                        .fixedSize()
+                    Text(item.prompt).font(NotchStyle.Typeface.caption).foregroundStyle(NotchStyle.tertiary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button { VOCheckIns.shared.cancel(item.id) } label: {
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(NotchStyle.tertiary)
+                            .frame(width: 18, height: 18).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Cancel this check-in")
+                }
+            }
+            if more > 0 {
+                Text("\(more) more").font(NotchStyle.Typeface.caption).foregroundStyle(NotchStyle.tertiary)
+            }
+        }
+        .padding(.horizontal, 2)
     }
 }
 

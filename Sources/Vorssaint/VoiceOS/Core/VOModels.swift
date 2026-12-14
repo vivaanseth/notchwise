@@ -267,7 +267,8 @@ struct VODictionaryEntry: Codable, Identifiable, Hashable {
 // MARK: - Agent actions that can be switched on/off
 
 enum VOAssistantCapability: String, CaseIterable, Identifiable, Codable {
-    case pointAndAsk, createPrompt, editSelection, reminders, messages, email, calendar, notes, webSearch, findFiles, openApps, shortcuts, claudeCode
+    case pointAndAsk, createPrompt, editSelection, reminders, messages, email, calendar, notes, webSearch, findFiles, openApps, shortcuts, claudeCode,
+         followups, checkIns, freebuff
 
     var id: String { rawValue }
 
@@ -286,6 +287,9 @@ enum VOAssistantCapability: String, CaseIterable, Identifiable, Codable {
         case .openApps: return "Open apps & links"
         case .shortcuts: return "Run Shortcuts"
         case .claudeCode: return "Start coding tasks"
+        case .followups: return "Suggest follow-ups"
+        case .checkIns: return "Check in later"
+        case .freebuff: return "Ask Freebuff"
         }
     }
 
@@ -304,6 +308,9 @@ enum VOAssistantCapability: String, CaseIterable, Identifiable, Codable {
         case .openApps: return "Open any app, website, or folder by name."
         case .shortcuts: return "Trigger your Shortcuts automations by voice."
         case .claudeCode: return "Hand coding tasks to Claude Code in Terminal."
+        case .followups: return "Offer a few next asks under each answer, one tap away."
+        case .checkIns: return "Come back on its own, as in \"check on me in 20 minutes\"."
+        case .freebuff: return "Hand a question to the free Freebuff app, copied to paste."
         }
     }
 
@@ -322,6 +329,9 @@ enum VOAssistantCapability: String, CaseIterable, Identifiable, Codable {
         case .openApps: return "square.grid.2x2"
         case .shortcuts: return "square.stack.3d.up"
         case .claudeCode: return "chevron.left.forwardslash.chevron.right"
+        case .followups: return "arrow.turn.down.right"
+        case .checkIns: return "clock.arrow.circlepath"
+        case .freebuff: return "arrow.up.forward.app"
         }
     }
 }
