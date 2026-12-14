@@ -84,17 +84,17 @@ final class VOSettings: ObservableObject {
         // Whisper, when it is on this Mac, hears names and rare words far
         // better than Apple's recognizer, and now shows its words live too.
         var engine = VOSpeechEngine(rawValue: d.string(forKey: Self.prefix + "speechEngine") ?? "")
-            ?? (VOHandy.isInstalled ? .handy : VOWhisper.isInstalled ? .whisper : .apple)
-        // Handy, once installed, takes over hearing from the built-in engines,
-        // once; choosing another engine afterwards stays chosen.
-        if VOHandy.isInstalled, !d.bool(forKey: Self.prefix + "handyAdopted") {
+            ?? (VOHandy.isAvailable ? .handy : VOWhisper.isInstalled ? .whisper : .apple)
+        // Handy's engine, once its model is here, takes over hearing, once;
+        // choosing another engine afterwards stays chosen.
+        if VOHandy.isAvailable, !d.bool(forKey: Self.prefix + "handyAdopted") {
             engine = .handy
             d.set(VOSpeechEngine.handy.rawValue, forKey: Self.prefix + "speechEngine")
             d.set(true, forKey: Self.prefix + "handyAdopted")
         }
-        // Handy chosen but no longer on this Mac: a built-in engine hears
-        // instead, and Handy is back the moment it is installed again.
-        if engine == .handy, !VOHandy.isInstalled { engine = VOWhisper.isInstalled ? .whisper : .apple }
+        // Handy's engine chosen but its model gone: another engine hears
+        // instead, and Handy's is back the moment the model is.
+        if engine == .handy, !VOHandy.isAvailable { engine = VOWhisper.isInstalled ? .whisper : .apple }
         speechEngine = engine
         whisperModel = VOWhisperModel(rawValue: d.string(forKey: Self.prefix + "whisperModel") ?? "")
             ?? [VOWhisperModel.baseEn, .base, .smallEn, .small, .tinyEn].first { VOWhisper.modelURL($0) != nil } ?? .baseEn

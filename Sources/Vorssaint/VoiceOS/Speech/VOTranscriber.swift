@@ -63,10 +63,12 @@ final class VOSpeechSession {
     private var loudest: Float = 0
     /// How many samples had come in when speech was last heard.
     private var spokeUntil = 0
-    /// Handy's recording for this session, started as listening begins; the
-    /// microphone here only shows the level, and stands by in case Handy
-    /// does not answer.
-    private var handyStart: Task<String?, Never>?
+    /// Handy's engine: its listening, begun as the key goes down (the model
+    /// loading first when it is not loaded), the passes feeding it the
+    /// recording, and how much of it they have fed.
+    private var handyBegin: Task<Bool, Never>?
+    private var handyFeed: Task<Void, Never>?
+    private var handyFed = 0
 
     var onPartial: ((String) -> Void)?
     var onLevel: ((Float) -> Void)?
@@ -115,7 +117,7 @@ final class VOSpeechSession {
         }
         try capture.start(deviceUID: settings.microphoneUID)
         if engine == .whisper { listenWithWhisper() }
-        if engine == .handy { handyStart = Task { await VOHandy.begin() } }
+        if engine == .handy { listenWithHandy() }
     }
 
     /// While the key is held: the recording so far, heard again whenever
@@ -143,6 +145,31 @@ final class VOSpeechSession {
         }
     }
 
+    /// While the key is held: the new part of the recording goes to Handy's
+    /// engine about three times a second, and the words it has so far are
+    /// shown, the settled ones and the ones it may still change.
+    private func listenWithHandy() {
+        let vocabulary = VOVocabulary.terms(limit: 40)
+        let begin = Task { await VOHandyEngine.shared.begin(vocabulary: vocabulary) }
+        handyBegin = begin
+        handyFed = 0
+        handyFeed = Task { [weak self] in
+            guard await begin.value else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 320_000_000)
+                guard let self, !Task.isCancelled else { return }
+                let samples = self.capture.snapshot()
+                guard samples.count > self.handyFed else { continue }
+                let piece = Array(samples[self.handyFed...])
+                self.handyFed = samples.count
+                if let heard = await VOHandyEngine.shared.feed(piece), !heard.text.isEmpty {
+                    self.latest = heard.text
+                    self.onPartial?(heard.text)
+                }
+            }
+        }
+    }
+
     /// Stops listening and returns (transcript, seconds spoken), the
     /// transcript corrected by what the assistant has learned to hear.
     func stop() async -> (text: String, duration: Double) {
@@ -154,15 +181,21 @@ final class VOSpeechSession {
         let (samples, duration) = capture.stop()
         switch engine {
         case .handy:
-            let request = await handyStart?.value
-            handyStart = nil
-            // Nothing said: Handy may hand back no text at all, so it is not waited for.
+            handyFeed?.cancel()
+            await handyFeed?.value
+            handyFeed = nil
+            let began = await handyBegin?.value ?? false
+            handyBegin = nil
             guard duration > 0.3, loudest >= VOWhisper.speechLevel else {
-                VOHandy.cancel(request)
+                if began { VOHandyEngine.shared.cancel() }
                 return ("", duration)
             }
-            if let request, let text = await VOHandy.finish(request) { return (text, duration) }
-            // Handy did not answer: what was heard here goes to Whisper when
+            if began {
+                // The rest of the recording, then the engine's final text.
+                if samples.count > handyFed { _ = await VOHandyEngine.shared.feed(Array(samples[handyFed...])) }
+                if let text = await VOHandyEngine.shared.finish() { return (text, duration) }
+            }
+            // The engine could not run: what was heard goes to Whisper when
             // it is on this Mac.
             guard VOWhisper.isInstalled, duration > 0.3, loudest >= VOWhisper.speechLevel else { return ("", duration) }
             return ((try? await VOWhisper.transcribe(samples)) ?? "", duration)
@@ -200,9 +233,11 @@ final class VOSpeechSession {
     }
 
     func cancel() {
-        if let start = handyStart {
-            handyStart = nil
-            Task { VOHandy.cancel(await start.value) }
+        handyFeed?.cancel()
+        handyFeed = nil
+        if let begin = handyBegin {
+            handyBegin = nil
+            Task { if await begin.value { VOHandyEngine.shared.cancel() } }
         }
         passes?.cancel()
         passes = nil

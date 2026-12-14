@@ -7,6 +7,7 @@ struct VODictationSettingsView: View {
     @ObservedObject private var settings = VOSettings.shared
     @ObservedObject private var providers = VOProviderManager.shared
     @ObservedObject private var downloader = VOModelDownloader.shared
+    @ObservedObject private var handyDownload = VOHandyModelDownload.shared
     @State private var newSpoken = ""
     @State private var newWritten = ""
     @State private var mics: [VOAudioDevices.Device] = []
@@ -58,6 +59,7 @@ struct VODictationSettingsView: View {
                               $settings.refineWithWhisper)
                 }
                 if settings.speechEngine == .whisper { whisperSection }
+                if settings.speechEngine == .handy { handySection }
             }
 
             VOCard {
@@ -132,6 +134,37 @@ struct VODictationSettingsView: View {
             }
         }
         .onAppear { mics = VOAudioDevices.inputDevices() }
+    }
+
+    /// Handy's Parakeet model: found (Handy's own download counts), or a
+    /// download here.
+    private var handySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            let _ = modelsTick
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Parakeet (English)").font(.system(size: 13.5, weight: .medium))
+                    Text(VOHandy.modelSizeLabel).font(.system(size: 11.5)).foregroundColor(VOTheme.tertiary)
+                }
+                Spacer()
+                if let p = handyDownload.progress {
+                    ProgressView(value: p).frame(width: 120)
+                    Text("\(Int(p * 100))%").font(.system(size: 12)).foregroundColor(VOTheme.secondary).frame(width: 36)
+                } else if VOHandy.modelURL != nil {
+                    Label("Installed", systemImage: "checkmark.circle.fill").font(.system(size: 12.5)).foregroundColor(VOTheme.green)
+                } else {
+                    Button("Download") { handyDownload.start() }.buttonStyle(VOSecondaryButtonStyle())
+                }
+            }
+            if let err = handyDownload.error {
+                Text(err).font(.system(size: 11.5)).foregroundColor(VOTheme.orange)
+            }
+            Text("Handy's engine (github.com/cjpais/Handy, MIT License) runs inside Notchwise; the Handy app isn't needed.")
+                .font(.system(size: 11.5)).foregroundColor(VOTheme.tertiary)
+        }
+        .padding(14)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.03)))
+        .onChange(of: handyDownload.progress) { _, _ in modelsTick += 1 }
     }
 
     private var whisperSection: some View {

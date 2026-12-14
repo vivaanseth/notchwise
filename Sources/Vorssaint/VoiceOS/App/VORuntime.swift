@@ -59,16 +59,17 @@ final class VORuntime: NSObject {
                 // Posted on the main thread, as the app quits.
                 MainActor.assumeIsolated {
                     VOWhisperServer.shared.stop()
+                    VOHandyEngine.shared.stop()
                     VOKokoro.shared.stop()
                 }
             }
             .store(in: &bag)
 
         VOProviderManager.shared.refreshAll()
-        // Handy ready, and its hook in place, before the first word is said;
-        // the vocabulary takes in the apps and music here.
+        // The Handy app is no longer driven, so the hook once put in its
+        // folder goes; the vocabulary takes in the apps and music here.
         if !harness {
-            if VOSettings.shared.speechEngine == .handy { VOHandy.prepare() }
+            VOHandy.removeAppHook()
             VOVocabularyMemory.shared.refreshIfDue()
         }
         // The snapshot tool only draws, and a self-test without models only

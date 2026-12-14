@@ -4,150 +4,248 @@
 import AppKit
 import Foundation
 
-/// Handy (handy.computer), the open-source dictation app, as the assistant's
-/// ear. Handy records with Silero voice detection and transcribes with the
-/// model chosen in it, Parakeet or Whisper, on this Mac; Notchwise starts and
-/// stops it with its command-line flags and takes the text through its
-/// transcription hook, so only Handy's model is ever loaded.
-///
-/// The hook hands text to Notchwise only for a recording Notchwise asked
-/// for, marked by a request file; Handy pastes nothing then. Anything else
-/// Handy hears, from its own shortcut, it pastes as always, through any hook
-/// the person had before, which is kept and called.
+/// Handy's speech engine, built into Notchwise. Handy (github.com/cjpais/Handy,
+/// MIT License, Copyright (c) 2025 CJ Pais) hears with NVIDIA's Parakeet
+/// through the transcribe-cpp library; Notchwise carries the same engine as
+/// its helper, `notchwise-speech` (Sources/SpeechEngine), and the same model,
+/// so nothing of the Handy app has to run. The helper holds the model while
+/// the person talks and streams words back; it is let go after five idle
+/// minutes, as Handy unloads its model.
 enum VOHandy {
-    static let bundleIdentifier = "com.pais.handy"
-    /// How long a request may wait for its text: a model Handy unloaded
-    /// while idle is loaded again first.
-    static let answerTimeout: TimeInterval = 20
+    static let modelFileName = "parakeet-unified-en-0.6b-Q8_0.gguf"
+    static let modelSizeLabel = "731 MB"
+    static let downloadURL = URL(string: "https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf/resolve/main/\(modelFileName)")!
 
-    static var appURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) }
-    static var isInstalled: Bool { appURL != nil }
-    static var isRunning: Bool {
-        !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
+    static var helperURL: URL? { Bundle.main.url(forAuxiliaryExecutable: "notchwise-speech") }
+    static var hasHelper: Bool { helperURL.map { FileManager.default.isExecutableFile(atPath: $0.path) } ?? false }
+    static var isAvailable: Bool { hasHelper && modelURL != nil }
+
+    /// The model: Notchwise's own copy, or the one Handy already downloaded,
+    /// read where it is rather than copied.
+    static var modelURL: URL? {
+        let manager = FileManager.default
+        let own = VOStorage.modelsDirectory.appendingPathComponent(modelFileName)
+        if manager.fileExists(atPath: own.path) { return own }
+        let home = manager.homeDirectoryForCurrentUser
+        let snapshots = home.appendingPathComponent(".cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf/snapshots")
+        for snapshot in (try? manager.contentsOfDirectory(atPath: snapshots.path)) ?? [] {
+            let file = snapshots.appendingPathComponent(snapshot).appendingPathComponent(modelFileName)
+            if manager.fileExists(atPath: file.resolvingSymlinksInPath().path) { return file }
+        }
+        let handy = home.appendingPathComponent("Library/Application Support/com.pais.handy/models/\(modelFileName)")
+        return manager.fileExists(atPath: handy.path) ? handy : nil
     }
 
-    /// Its program, as the app names it ("handy").
-    private static var executable: URL? { appURL.flatMap { Bundle(url: $0)?.executableURL } }
-    private static let dataFolder = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/com.pais.handy", isDirectory: true)
-    private static var hooks: URL { dataFolder.appendingPathComponent("hooks", isDirectory: true) }
-    private static var hook: URL { hooks.appendingPathComponent("transcription") }
-    /// The person's own hook, kept beside ours and called for their text.
-    private static var ownHook: URL { hooks.appendingPathComponent("transcription.user") }
-    private static var request: URL { hooks.appendingPathComponent(".notchwise-request") }
-    static var inbox: URL { VOStorage.directory.appendingPathComponent("handy-inbox", isDirectory: true) }
-    private static let marker = "# notchwise-handy-hook v1"
+    // MARK: The Handy app, no longer driven
 
-    /// The hook in place and Handy running, hidden, so the first word is not
-    /// lost to its start. Safe to call often.
-    @discardableResult
-    static func prepare() -> Bool {
-        guard isInstalled else { return false }
-        installHook()
-        if !isRunning, let appURL {
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = false
-            configuration.arguments = ["--start-hidden"]
-            NSWorkspace.shared.openApplication(at: appURL, configuration: configuration)
+    /// Notchwise once drove the Handy app through a transcription hook in
+    /// Handy's folder; that hook goes, and a hook of the person's own that it
+    /// had set aside comes back.
+    static func removeAppHook() {
+        let manager = FileManager.default
+        let hooks = manager.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/com.pais.handy/hooks", isDirectory: true)
+        let hook = hooks.appendingPathComponent("transcription")
+        let own = hooks.appendingPathComponent("transcription.user")
+        try? manager.removeItem(at: hooks.appendingPathComponent(".notchwise-request"))
+        try? manager.removeItem(at: VOStorage.directory.appendingPathComponent("handy-inbox", isDirectory: true))
+        guard let script = try? String(contentsOf: hook, encoding: .utf8), script.contains("# notchwise-handy-hook") else { return }
+        try? manager.removeItem(at: hook)
+        if manager.fileExists(atPath: own.path) { try? manager.moveItem(at: own, to: hook) }
+        if (try? manager.contentsOfDirectory(atPath: hooks.path))?.isEmpty == true { try? manager.removeItem(at: hooks) }
+    }
+}
+
+/// The helper process and the one listening it serves. Requests go out one
+/// at a time on a serial queue, each answered by one line, so a feed sent
+/// while the model still loads simply waits its turn.
+final class VOHandyEngine: @unchecked Sendable {
+    static let shared = VOHandyEngine()
+
+    struct Heard {
+        let committed: String
+        let tentative: String
+        var text: String { [committed, tentative].filter { !$0.isEmpty }.joined(separator: " ") }
+    }
+
+    /// How long the model stays loaded with nothing said, as Handy's default.
+    static let idleUnload: TimeInterval = 5 * 60
+
+    private let queue = DispatchQueue(label: "com.vorssaint.voiceos.speech", qos: .userInitiated)
+    private var process: Process?
+    private var input: FileHandle?
+    private var output: FileHandle?
+    private var pending = Data()
+    private var loaded: URL?
+    private var idle: DispatchWorkItem?
+
+    // MARK: Listening
+
+    /// Loads the model when it is not loaded yet and starts a listening.
+    func begin(vocabulary: [String]) async -> Bool {
+        await call { engine in
+            guard engine.ensureLoaded() else { return false }
+            return engine.send(["op": "begin", "vocabulary": vocabulary])?["ok"] as? Bool ?? false
         }
+    }
+
+    /// More of the recording; the words so far when they changed.
+    func feed(_ samples: [Float]) async -> Heard? {
+        guard !samples.isEmpty else { return nil }
+        let pcm = samples.withUnsafeBufferPointer { Data(buffer: $0) }.base64EncodedString()
+        return await call { engine in
+            guard let reply = engine.send(["op": "feed", "pcm": pcm]),
+                  let committed = reply["committed"] as? String else { return nil }
+            return Heard(committed: committed, tentative: reply["tentative"] as? String ?? "")
+        }
+    }
+
+    /// The final text, nil when the helper failed.
+    func finish() async -> String? {
+        await call { engine in
+            defer { engine.scheduleUnload() }
+            return engine.send(["op": "finish"])?["text"] as? String
+        }
+    }
+
+    func cancel() {
+        queue.async { [self] in
+            _ = send(["op": "cancel"])
+            scheduleUnload()
+        }
+    }
+
+    /// Lets the model go now, as the app quits.
+    func stop() {
+        queue.sync { shutDown() }
+    }
+
+    // MARK: The helper
+
+    private func call<T>(_ work: @escaping (VOHandyEngine) -> T) async -> T {
+        await withCheckedContinuation { continuation in
+            queue.async { [self] in
+                idle?.cancel()
+                continuation.resume(returning: work(self))
+            }
+        }
+    }
+
+    private func ensureLoaded() -> Bool {
+        guard let model = VOHandy.modelURL, let helper = VOHandy.helperURL else { return false }
+        if process?.isRunning == true, loaded == model { return true }
+        shutDown()
+        let process = Process()
+        process.executableURL = helper
+        let stdin = Pipe(), stdout = Pipe()
+        process.standardInput = stdin
+        process.standardOutput = stdout
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch { return false }
+        self.process = process
+        input = stdin.fileHandleForWriting
+        output = stdout.fileHandleForReading
+        pending = Data()
+        guard let reply = send(["op": "load", "model": model.resolvingSymlinksInPath().path]), reply["ok"] as? Bool == true else {
+            shutDown()
+            return false
+        }
+        loaded = model
         return true
     }
 
-    /// Starts a recording for Notchwise; its text comes back under the id.
-    static func begin() async -> String? {
-        let wasRunning = isRunning
-        guard prepare() else { return nil }
-        // A Handy just started takes a moment to take its flags.
-        for _ in 0..<50 where !isRunning { try? await Task.sleep(nanoseconds: 100_000_000) }
-        guard isRunning else { return nil }
-        if !wasRunning { try? await Task.sleep(nanoseconds: 1_500_000_000) }
-        let id = UUID().uuidString
-        try? FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
-        try? FileManager.default.removeItem(at: inbox.appendingPathComponent("\(id).txt"))
-        guard (try? Data(id.utf8).write(to: request, options: .atomic)) != nil else { return nil }
-        run("--toggle-transcription")
-        return id
-    }
-
-    /// Stops the recording and waits for Handy's text, nil when none comes.
-    static func finish(_ id: String) async -> String? {
-        run("--toggle-transcription")
-        let answer = inbox.appendingPathComponent("\(id).txt")
-        let deadline = Date().addingTimeInterval(answerTimeout)
-        while Date() < deadline {
-            if let data = try? Data(contentsOf: answer) {
-                try? FileManager.default.removeItem(at: answer)
-                return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    /// One request and its reply line; nil when the helper is gone.
+    private func send(_ request: [String: Any]) -> [String: Any]? {
+        guard process?.isRunning == true, let input, let output,
+              var line = try? JSONSerialization.data(withJSONObject: request) else { return nil }
+        line.append(0x0A)
+        do { try input.write(contentsOf: line) } catch {
+            shutDown()
+            return nil
+        }
+        while true {
+            if let end = pending.firstIndex(of: 0x0A) {
+                let reply = pending[pending.startIndex..<end]
+                pending.removeSubrange(pending.startIndex...end)
+                return (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any]
             }
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            let chunk = output.availableData
+            if chunk.isEmpty {
+                shutDown()
+                return nil
+            }
+            pending.append(chunk)
         }
-        clearRequest(id)
-        return nil
     }
 
-    /// Ends Notchwise's recording without text; a recording of the person's
-    /// own, from Handy's shortcut, is left alone.
-    static func cancel(_ id: String?) {
-        guard let id else { return }
-        run("--cancel")
-        clearRequest(id)
+    private func scheduleUnload() {
+        idle?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.shutDown() }
+        idle = work
+        queue.asyncAfter(deadline: .now() + Self.idleUnload, execute: work)
     }
 
-    /// The request file goes once its recording is over, so Handy's next
-    /// text, from its own shortcut, is pasted as usual.
-    private static func clearRequest(_ id: String) {
-        guard let current = try? String(contentsOf: request, encoding: .utf8), current == id else { return }
-        try? FileManager.default.removeItem(at: request)
-    }
-
-    /// Sends a flag to the running Handy, which passes it on and exits.
-    private static func run(_ flag: String) {
-        guard let executable else { return }
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = [flag]
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try? process.run()
-    }
-
-    /// Writes the hook, keeping a hook of the person's own as theirs.
-    static func installHook() {
-        let manager = FileManager.default
-        try? manager.createDirectory(at: hooks, withIntermediateDirectories: true)
-        if let existing = try? String(contentsOf: hook, encoding: .utf8) {
-            if existing.contains(marker) { return }
-            if !manager.fileExists(atPath: ownHook.path) { try? manager.moveItem(at: hook, to: ownHook) }
+    /// Closing stdin ends the helper, and the model's memory with it.
+    private func shutDown() {
+        idle?.cancel()
+        idle = nil
+        try? input?.close()
+        if let running = process, running.isRunning {
+            DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if running.isRunning { running.terminate() } }
         }
-        let script = """
-        #!/bin/bash
-        \(marker)
-        # Hands Handy's text to Notchwise for a recording Notchwise asked for,
-        # pasting nothing; anything else is pasted as usual, through the
-        # person's own hook (transcription.user) when they have one.
-        dir="$HOME/Library/Application Support/com.pais.handy/hooks"
-        request="$dir/.notchwise-request"
-        inbox="$HOME/Library/Application Support/VoiceOS Clone/handy-inbox"
-        text="$(/bin/cat)"
-        if [ -f "$request" ]; then
-          age=$(( $(/bin/date +%s) - $(/usr/bin/stat -f %m "$request") ))
-          if [ "$age" -lt 120 ]; then
-            id="$(/bin/cat "$request")"
-            /bin/rm -f "$request"
-            /bin/mkdir -p "$inbox"
-            printf '%s' "$text" > "$inbox/.$id.tmp" && /bin/mv "$inbox/.$id.tmp" "$inbox/$id.txt"
-            exit 0
-          fi
-          /bin/rm -f "$request"
-        fi
-        if [ -x "$dir/transcription.user" ]; then
-          printf '%s' "$text" | "$dir/transcription.user"
-        else
-          printf '%s' "$text"
-        fi
+        process = nil
+        input = nil
+        output = nil
+        loaded = nil
+        pending = Data()
+    }
+}
 
-        """
-        guard (try? script.write(to: hook, atomically: true, encoding: .utf8)) != nil else { return }
-        try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+/// Downloads Handy's Parakeet model into Notchwise's models folder, for a Mac
+/// that does not have it from Handy already.
+@MainActor
+final class VOHandyModelDownload: NSObject, ObservableObject, URLSessionDownloadDelegate {
+    static let shared = VOHandyModelDownload()
+    @Published var progress: Double?
+    @Published var error: String?
+    private lazy var session = URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+
+    func start() {
+        guard progress == nil else { return }
+        error = nil
+        progress = 0
+        session.downloadTask(with: VOHandy.downloadURL).resume()
+    }
+
+    nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData _: Int64,
+                                totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
+        let fraction = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
+        MainActor.assumeIsolated { progress = fraction }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
+        let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
+        // Moved before the temporary file is deleted.
+        let staged = FileManager.default.temporaryDirectory.appendingPathComponent("parakeet-\(downloadTask.taskIdentifier).gguf")
+        try? FileManager.default.removeItem(at: staged)
+        try? FileManager.default.moveItem(at: location, to: staged)
+        MainActor.assumeIsolated {
+            if status == 200 {
+                let destination = VOStorage.modelsDirectory.appendingPathComponent(VOHandy.modelFileName)
+                try? FileManager.default.removeItem(at: destination)
+                do { try FileManager.default.moveItem(at: staged, to: destination) } catch { self.error = error.localizedDescription }
+            } else {
+                error = "Download failed (HTTP \(status))"
+            }
+            progress = nil
+        }
+    }
+
+    nonisolated func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let error else { return }
+        MainActor.assumeIsolated {
+            self.error = error.localizedDescription
+            progress = nil
+        }
     }
 }

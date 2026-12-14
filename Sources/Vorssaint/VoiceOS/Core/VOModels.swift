@@ -171,13 +171,14 @@ enum VOSpeechEngine: String, Codable, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .handy:
-            return "The Handy app hears you with the model chosen in it, on this Mac. Notchwise starts and stops it for you; your own Handy shortcut keeps pasting as before."
+            return "Handy's engine and Parakeet model, built into Notchwise. Words appear as you talk, and it all runs on this Mac."
         case .apple: return "Streams as you talk. Runs offline on this Mac."
         case .whisper: return "whisper.cpp on this Mac. Words appear as you talk, and it knows names far better."
         }
     }
-    /// The engines this Mac can use: Handy only once it is installed.
-    static var available: [VOSpeechEngine] { allCases.filter { $0 != .handy || VOHandy.isInstalled } }
+    /// The engines this build can use: Handy's whenever its helper is in the
+    /// app (its model can be downloaded in Settings).
+    static var available: [VOSpeechEngine] { allCases.filter { $0 != .handy || VOHandy.hasHelper } }
 }
 
 enum VOWhisperModel: String, CaseIterable, Identifiable, Codable {

@@ -68,6 +68,9 @@ BATTERY_HELPER_ID="$APP_BUNDLE_ID.battery"
 # Sources/NowPlayingAdapter. Staged under Contents/Frameworks, signed on its own.
 NOW_PLAYING_ADAPTER_ID="$APP_BUNDLE_ID.now-playing"
 NOW_PLAYING_ADAPTER="libVorssaintNowPlaying.dylib"
+# Handy's speech engine (transcribe-cpp), built with cargo from Sources/SpeechEngine.
+SPEECH_HELPER="notchwise-speech"
+SPEECH_HELPER_ID="$APP_BUNDLE_ID.speech"
 # Builds for the Mac running this script (arm64 or x86_64); set
 # VORSSAINT_ARCH to pick one. Published releases are built on Apple Silicon.
 ARCH="${VORSSAINT_ARCH:-$(uname -m)}"
@@ -163,6 +166,7 @@ finalize_installed_bundle_after_child() {
     local helper="$bundle/Contents/Library/LaunchServices/$FAN_HELPER_ID"
     local battery="$bundle/Contents/Library/LaunchServices/$BATTERY_HELPER_ID"
     local adapter="$bundle/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+    local speech="$bundle/Contents/MacOS/$SPEECH_HELPER"
     local devid
     devid="$(developer_id_identity)"
 
@@ -175,6 +179,8 @@ finalize_installed_bundle_after_child() {
             --options runtime --timestamp --identifier "$BATTERY_HELPER_ID" --sign "$devid" "$battery"
         [[ -f "$adapter" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
             --options runtime --timestamp --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$devid" "$adapter"
+        [[ -f "$speech" ]] && codesign_with_timestamp_retry --force --strip-disallowed-xattrs \
+            --options runtime --timestamp --identifier "$SPEECH_HELPER_ID" --sign "$devid" "$speech"
         codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
             --entitlements "$ENTITLEMENTS" --sign "$devid" "$bundle"
     elif legacy_identity_installed; then
@@ -184,6 +190,8 @@ finalize_installed_bundle_after_child() {
             --identifier "$BATTERY_HELPER_ID" --sign "$LEGACY_IDENTITY" "$battery"
         [[ -f "$adapter" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
             --identifier "$NOW_PLAYING_ADAPTER_ID" --sign "$LEGACY_IDENTITY" "$adapter"
+        [[ -f "$speech" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
+            --identifier "$SPEECH_HELPER_ID" --sign "$LEGACY_IDENTITY" "$speech"
         /usr/bin/codesign --force --strip-disallowed-xattrs --sign "$LEGACY_IDENTITY" "$bundle"
     else
         [[ -f "$helper" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
@@ -192,11 +200,14 @@ finalize_installed_bundle_after_child() {
             --identifier "$BATTERY_HELPER_ID" --sign - "$battery"
         [[ -f "$adapter" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
             --identifier "$NOW_PLAYING_ADAPTER_ID" --sign - "$adapter"
+        [[ -f "$speech" ]] && /usr/bin/codesign --force --strip-disallowed-xattrs \
+            --identifier "$SPEECH_HELPER_ID" --sign - "$speech"
         /usr/bin/codesign --force --strip-disallowed-xattrs --sign - "$bundle"
     fi
     [[ -f "$helper" ]] && /usr/bin/codesign --verify --strict "$helper"
     [[ -f "$battery" ]] && /usr/bin/codesign --verify --strict "$battery"
     [[ -f "$adapter" ]] && /usr/bin/codesign --verify --strict "$adapter"
+    [[ -f "$speech" ]] && /usr/bin/codesign --verify --strict "$speech"
     /usr/bin/codesign --verify --deep --strict "$bundle"
     echo "✓ Signature ready: $bundle"
 }
@@ -688,6 +699,25 @@ swiftc -O -target "$TARGET" -sdk "$SDK" "${SDK_COMPAT_FLAGS[@]}" -emit-library \
     Sources/Vorssaint/Services/Notch/NotchPlaybackCommand.swift \
     -o "build/$NOW_PLAYING_ADAPTER"
 
+echo "▸ Compiling speech engine (Handy's transcribe-cpp)…"
+# Rust, as Handy is. Its target folder stays under build/, so only the first
+# build compiles the engine's C++ (several minutes); later ones reuse it.
+# Without cargo the app is built without it and hears with Whisper or Apple.
+CARGO_BIN="$(command -v cargo 2>/dev/null || echo "$HOME/.cargo/bin/cargo")"
+case "$ARCH" in
+    arm64) RUST_TRIPLE="aarch64-apple-darwin" ;;
+    *) RUST_TRIPLE="x86_64-apple-darwin" ;;
+esac
+rm -f "build/$SPEECH_HELPER"
+if [[ -x "$CARGO_BIN" ]]; then
+    MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_TARGET_DIR="build/speech-engine" \
+        "$CARGO_BIN" build --quiet --release --locked --target "$RUST_TRIPLE" \
+        --manifest-path Sources/SpeechEngine/Cargo.toml
+    cp "build/speech-engine/$RUST_TRIPLE/release/$SPEECH_HELPER" "build/$SPEECH_HELPER"
+else
+    echo "  skipped: cargo not found (install Rust from rustup.rs for Handy's engine)"
+fi
+
 echo "▸ Generating app icon…"
 swift Tools/MakeIcon.swift build/AppIcon.iconset
 xattr -c -r build/AppIcon.iconset build/AppIcon.icns build/MenuBarIcon.png build/MenuBarIcon@2x.png build/BrandMark.png 2>/dev/null || true
@@ -737,6 +767,7 @@ cp "build/$FAN_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$FAN_HELPER_ID
 cp "build/$BATTERY_HELPER_ID" "$STAGE/Contents/Library/LaunchServices/$BATTERY_HELPER_ID"
 mkdir -p "$STAGE/Contents/Frameworks"
 cp "build/$NOW_PLAYING_ADAPTER" "$STAGE/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+[[ -f "build/$SPEECH_HELPER" ]] && cp "build/$SPEECH_HELPER" "$STAGE/Contents/MacOS/$SPEECH_HELPER"
 cp Resources/now-playing.pl "$STAGE/Contents/Resources/now-playing.pl"
 cp build/Glass.metallib "$STAGE/Contents/Resources/Glass.metallib"
 cp Resources/agent-prices.json "$STAGE/Contents/Resources/agent-prices.json"
@@ -863,12 +894,26 @@ codesign_now_playing_adapter() {
     fi
 }
 
+codesign_speech_helper() {
+    local target="$1"
+    if [[ -n "$DEVID" ]]; then
+        codesign_with_timestamp_retry --force --strip-disallowed-xattrs --options runtime --timestamp \
+            --identifier "$SPEECH_HELPER_ID" --sign "$DEVID" "$target"
+    elif legacy_identity_installed; then
+        codesign --force --strip-disallowed-xattrs --identifier "$SPEECH_HELPER_ID" \
+            --sign "$LEGACY_IDENTITY" "$target"
+    else
+        codesign --force --strip-disallowed-xattrs --identifier "$SPEECH_HELPER_ID" --sign - "$target"
+    fi
+}
+
 sign_bundle() {
     local bundle="$1"
     local executable="$bundle/Contents/MacOS/$EXECUTABLE"
     local helper="$bundle/Contents/Library/LaunchServices/$FAN_HELPER_ID"
     local battery="$bundle/Contents/Library/LaunchServices/$BATTERY_HELPER_ID"
     local adapter="$bundle/Contents/Frameworks/$NOW_PLAYING_ADAPTER"
+    local speech="$bundle/Contents/MacOS/$SPEECH_HELPER"
 
     if [[ -n "$DEVID" ]]; then
         echo "  signing with Developer ID (hardened runtime): $DEVID"
@@ -880,6 +925,7 @@ sign_bundle() {
     [[ -f "$helper" ]] && codesign_fan_helper "$helper"
     [[ -f "$battery" ]] && codesign_battery_helper "$battery"
     [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+    [[ -f "$speech" ]] && codesign_speech_helper "$speech"
     codesign_app "$bundle"
 
     # If local filesystem metadata invalidates the first signature, sign once
@@ -890,12 +936,14 @@ sign_bundle() {
         [[ -f "$helper" ]] && codesign_fan_helper "$helper"
         [[ -f "$battery" ]] && codesign_battery_helper "$battery"
         [[ -f "$adapter" ]] && codesign_now_playing_adapter "$adapter"
+        [[ -f "$speech" ]] && codesign_speech_helper "$speech"
         codesign_app "$bundle"
     fi
     [[ -f "$executable" ]] && codesign --verify --strict "$executable"
     [[ -f "$helper" ]] && codesign --verify --strict "$helper"
     [[ -f "$battery" ]] && codesign --verify --strict "$battery"
     [[ -f "$adapter" ]] && codesign --verify --strict "$adapter"
+    [[ -f "$speech" ]] && codesign --verify --strict "$speech"
     codesign --verify --deep --strict "$bundle"
 }
 
