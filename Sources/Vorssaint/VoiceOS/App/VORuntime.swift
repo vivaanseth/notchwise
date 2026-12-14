@@ -65,6 +65,12 @@ final class VORuntime: NSObject {
             .store(in: &bag)
 
         VOProviderManager.shared.refreshAll()
+        // Handy ready, and its hook in place, before the first word is said;
+        // the vocabulary takes in the apps and music here.
+        if !harness {
+            if VOSettings.shared.speechEngine == .handy { VOHandy.prepare() }
+            VOVocabularyMemory.shared.refreshIfDue()
+        }
         // The snapshot tool only draws, and a self-test without models only
         // runs lookups, so they leave the models alone: no
         // Ollama model loaded into memory and no Claude session started.

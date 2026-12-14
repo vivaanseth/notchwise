@@ -625,13 +625,6 @@ final class NotchService: ObservableObject {
 
     var hasStatusActivity: Bool { !statusSignals.isEmpty }
 
-    /// The idle island grown under the pointer, which then offers the
-    /// assistant a click away, as VoiceOS's idle notch did.
-    var voiceAskShows: Bool {
-        hoverEmphasized && !expanded && !peeking && notice == nil && compactActivity == nil
-            && captureControls == nil && !dragPlaceholder && NotchSupport.showsAssistant()
-    }
-
     /// The assistant listening, thinking, speaking or waiting on a
     /// confirmation while its page is not on screen.
     var hasVoiceActivity: Bool {

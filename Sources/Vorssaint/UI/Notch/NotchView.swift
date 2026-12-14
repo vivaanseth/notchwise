@@ -212,21 +212,11 @@ struct NotchView: View {
             .accessibilityHidden(true)
         } else if floats {
             NotchCapsuleRestingView(service: service, size: service.surfaceSize)
-                .opacity(asksVoiceOS ? 0 : 1)
-                .overlay { if asksVoiceOS { VOAskHoverContent(geometry: service.geometry, size: service.surfaceSize) } }
                 .transition(companionSwap)
         } else {
             compact
-                .opacity(asksVoiceOS ? 0 : 1)
-                .overlay { if asksVoiceOS { VOAskHoverContent(geometry: service.geometry, size: service.surfaceSize) } }
                 .transition(companionSwap)
         }
-    }
-
-    /// The idle island grown under the pointer says what a click does, when
-    /// it is wide enough to: it opens the assistant.
-    private var asksVoiceOS: Bool {
-        service.voiceAskShows && service.surfaceSize.width >= 112
     }
 
     /// The island floats as a capsule, whose strips run end to end.

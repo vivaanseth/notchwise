@@ -34,7 +34,7 @@ struct VOVoicePage: View {
     /// or answering, it steps aside for the conversation.
     private var showsHub: Bool {
         guard assistant else { return true }
-        return agent.turns.isEmpty && agent.hint == nil && (agent.phase == .idle || agent.phase == .collapsed)
+        return !agent.showsConversation && agent.hint == nil && (agent.phase == .idle || agent.phase == .collapsed)
             && !service.hubModules.isEmpty
     }
 
@@ -92,9 +92,10 @@ struct VOVoicePage: View {
         }, trailing: {
             // The home's widgets are arranged in place.
             if showsHub { NotchHomeEditButton() }
-            if assistant, !agent.turns.isEmpty {
+            if assistant, agent.showsConversation {
                 NotchIconButton(symbol: "square.and.pencil", title: "New conversation") {
                     agent.turns.removeAll()
+                    agent.showsConversation = false
                     agent.phase = .idle
                 }
             }
@@ -125,7 +126,7 @@ private struct VOExpandedNotch: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !agent.turns.isEmpty {
+            if agent.showsConversation, !agent.turns.isEmpty {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 22) {
@@ -151,7 +152,7 @@ private struct VOExpandedNotch: View {
                 }
                 .padding(.top, 10)
             }
-            inputRow.padding(.top, agent.turns.isEmpty ? 2 : 14)
+            inputRow.padding(.top, agent.showsConversation ? 14 : 2)
         }
         .padding(.horizontal, 8)
         .onChange(of: agent.focusToken) { _, _ in focused = true }

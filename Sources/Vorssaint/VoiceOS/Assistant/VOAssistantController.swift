@@ -44,6 +44,10 @@ final class VOAssistantController: ObservableObject {
     @Published var live = ""
     @Published var level: Float = 0
     @Published var turns: [VOAssistantTurn] = []
+    /// Whether the page shows the conversation rather than the island's home.
+    /// Closing the island puts it away; the turns stay a while as context
+    /// for a follow-up, and asking brings them back.
+    @Published var showsConversation = false
     @Published var hint: String?
     @Published var focusToken = 0
     @Published var hovering = false {
@@ -67,10 +71,10 @@ final class VOAssistantController: ObservableObject {
     // MARK: - Open / close
 
     func open(focus: Bool) {
-        if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll() }
+        if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll(); showsConversation = false }
         if context == nil || !expanded { context = VOAccessibility.frontContext() }
         expanded = true
-        if phase == .collapsed { phase = turns.isEmpty ? .idle : .answered }
+        if phase == .collapsed { phase = showsConversation ? .answered : .idle }
         cancelAutoCollapse()
         VOIsland.present(focus: focus)
         if focus {
@@ -84,10 +88,10 @@ final class VOAssistantController: ObservableObject {
     /// clicked, its shortcut, a section picked, or a strip.
     func islandDidOpen(focus: Bool) {
         if !expanded {
-            if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll() }
+            if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll(); showsConversation = false }
             if context == nil { context = VOAccessibility.frontContext() }
             expanded = true
-            if phase == .collapsed { phase = turns.isEmpty ? .idle : .answered }
+            if phase == .collapsed { phase = showsConversation ? .answered : .idle }
             if focus { focusToken += 1 }
             scheduleAutoCollapse()
         }
@@ -121,6 +125,8 @@ final class VOAssistantController: ObservableObject {
         cancelAutoCollapse()
         expanded = false
         phase = .collapsed
+        // Opened again, the island shows its home, not the last answer.
+        if !hasPendingWork { showsConversation = false }
         hint = nil
         live = ""
         level = 0
@@ -166,7 +172,7 @@ final class VOAssistantController: ObservableObject {
         VOLocalModels.shared.startAhead(if: settings.agentProvider.isLocal)
         VODictationController.shared.cancel()
         if !expanded { context = VOAccessibility.frontContext() }
-        if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll() }
+        if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll(); showsConversation = false }
         expanded = true
         phase = .listening
         VOIsland.present(focus: false)
@@ -184,7 +190,7 @@ final class VOAssistantController: ObservableObject {
             listenStarted = Date()
             VOSounds.start()
         } catch {
-            phase = turns.isEmpty ? .idle : .answered
+            phase = showsConversation ? .answered : .idle
             hint = error.localizedDescription
         }
     }
@@ -199,11 +205,11 @@ final class VOAssistantController: ObservableObject {
             let (text, _) = await s.stop()
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if t.isEmpty {
-                phase = turns.isEmpty ? .idle : .answered
+                phase = showsConversation ? .answered : .idle
                 hint = "Didn't catch that — hold \(settings.agentTrigger.label) and speak."
                 scheduleAutoCollapse(after: 4)
             } else {
-                submit(t)
+                submit(t, voice: true)
             }
         }
     }
@@ -212,16 +218,19 @@ final class VOAssistantController: ObservableObject {
         session?.cancel()
         session = nil
         level = 0
-        if turns.isEmpty { close() } else { phase = .answered; scheduleAutoCollapse() }
+        if !showsConversation { close() } else { phase = .answered; scheduleAutoCollapse() }
     }
 
     private var wantsScreenshot: Bool { settings.isEnabled(.pointAndAsk) && VOScreenGrab.hasPermission }
 
     // MARK: - Asking
 
-    func submit(_ raw: String) {
+    /// `voice` when the words were heard rather than typed: typed, its names
+    /// are learned as written; heard, the answer's spellings are.
+    func submit(_ raw: String, voice: Bool = false) {
         let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
+        if !voice, !dryRun { VOVocabularyMemory.shared.learnTyped(query) }
         input = ""
         live = ""
         hint = nil
@@ -234,6 +243,7 @@ final class VOAssistantController: ObservableObject {
         let history = Array(turns.suffix(6))
         turns.append(turn)
         if turns.count > 20 { turns.removeFirst(turns.count - 20) }
+        showsConversation = true
         phase = .thinking
         cancelAutoCollapse()
 
@@ -241,7 +251,7 @@ final class VOAssistantController: ObservableObject {
         let shotTask = screenshot
         screenshot = nil
         let spoken = Date().timeIntervalSince(listenStarted)
-        running = Task { await run(turnID: turn.id, query: query, provider: provider, ctx: ctx, history: history, shot: shotTask, spoken: spoken) }
+        running = Task { await run(turnID: turn.id, query: query, provider: provider, ctx: ctx, history: history, shot: shotTask, spoken: spoken, voice: voice) }
     }
 
     /// Screenshots add ~5–10s per request, so only send one when the request points at something on screen.
@@ -261,7 +271,7 @@ final class VOAssistantController: ObservableObject {
     var dryRun = false
 
     private func run(turnID: UUID, query: String, provider: VOProviderID, ctx: VOFrontContext, history: [VOAssistantTurn],
-                     shot: Task<URL?, Never>?, spoken: Double) async {
+                     shot: Task<URL?, Never>?, spoken: Double, voice: Bool = false) async {
         // Route: the local model handles almost everything; the cloud AI only gets what genuinely needs it.
         var route = provider
         var routeModel: String? = nil
@@ -336,6 +346,8 @@ final class VOAssistantController: ObservableObject {
                                             ctx: ctx, history: history, image: image)
             }
             if let image { try? FileManager.default.removeItem(at: image) }
+            // A lookup already looked; a model's answer gets the same care.
+            if lookup == nil { parsed.actions = await VOBrainRouter.refineOpens(parsed.actions, query: query) }
 
             let items: [VOAssistantActionItem] = parsed.actions.compactMap { a in
                 guard VOActionKit.knownTypes.contains(a.type) else { return nil }
@@ -348,6 +360,12 @@ final class VOAssistantController: ObservableObject {
                 $0.detail = parsed.detail
                 $0.actions = items
                 $0.thinking = false
+            }
+            // What it understood the words to mean, as "mr beast" written
+            // MrBeast, is how they are heard from now on.
+            if voice, !dryRun {
+                let meant = [parsed.say] + parsed.actions.flatMap { [$0["name"], $0["query"]] }.filter { !$0.isEmpty }
+                VOVocabularyMemory.shared.learnSpellings(heard: query, answer: meant.joined(separator: ". "))
             }
             // Something to confirm brings the page back, as VoiceOS's notch
             // stayed open for it.
@@ -389,10 +407,11 @@ final class VOAssistantController: ObservableObject {
             return Parsed(say: found.say, detail: nil, actions: [found.action], remember: [])
         }
         let site = person.site
-        let hits = VOWebLookup.profiles(await VOWebLookup.search("\(person.name) \(site.name)"), on: site, named: person.name)
+        let hits = await VOWebLookup.find(person.name, on: site)
         guard let best = hits.first else {
-            return Parsed(say: "I couldn't pin down one profile, so here's \(site.name)'s search for \(person.name).",
-                          detail: nil, actions: [found.action], remember: [])
+            let say = site.isVideo ? "Here's YouTube's results for \(person.name)."
+                : "I couldn't pin down one profile, so here's \(site.name)'s search for \(person.name)."
+            return Parsed(say: say, detail: nil, actions: [found.action], remember: [])
         }
         func link(_ hit: VOWebLookup.Hit) -> String {
             "[\(hit.title.replacingOccurrences(of: "]", with: ")"))](\(hit.url.absoluteString))"
@@ -400,10 +419,14 @@ final class VOAssistantController: ObservableObject {
         var detail = link(best)
         let others = hits.dropFirst().prefix(3)
         if !others.isEmpty {
-            detail += "\n\nAlso named \(person.name):\n" + others.map { "- " + link($0) }.joined(separator: "\n")
-                + "\n- [Everyone on \(site.name)](\(found.action["url"]))"
+            detail += (site.isVideo ? "\n\nMore videos:\n" : "\n\nAlso named \(person.name):\n") + others.map { "- " + link($0) }.joined(separator: "\n")
+                + (site.isVideo ? "\n- [All results on YouTube](\(found.action["url"]))" : "\n- [Everyone on \(site.name)](\(found.action["url"]))")
         }
-        return Parsed(say: "Opening \(person.name)'s \(site.name).", detail: detail,
+        // The page's own name for it, as MrBeast for "mr beast", which the
+        // vocabulary then learns to hear.
+        let shown = site.shownName(best.title) ?? person.name
+        let say = site.isVideo ? "Playing \(shown) on YouTube." : "Opening \(shown) on \(site.name)."
+        return Parsed(say: say, detail: detail,
                       actions: [VOAssistantAction(type: "open_url", fields: ["url": best.url.absoluteString])], remember: [])
     }
 
@@ -542,7 +565,8 @@ final class VOAssistantController: ObservableObject {
         add(.reminders, #"{"type":"create_reminder","title":"…","due":"2026-10-26T17:00:00"}  — set a reminder (due optional)"#)
         add(.notes, #"{"type":"create_note","title":"…","body":"…"}  — save a note in Apple Notes"#)
         add(.webSearch, #"{"type":"web_search","query":"…"}  — open a web search in the browser"#)
-        add(.openApps, #"{"type":"open_url","url":"https://…"}  — open a website"#)
+        add(.openApps, #"{"type":"open_page","name":"MrBeast","site":"YouTube","kind":"video (optional)"}  — open someone's or something's own page: a channel, profile, subreddit or official site. VoiceOS finds the exact page. site may be empty for an official website; kind "video" opens the top video instead"#)
+        add(.openApps, #"{"type":"open_url","url":"https://…"}  — open a website whose exact address you know"#)
         add(.openApps, #"{"type":"open_app","name":"App Name"}  — open a Mac app"#)
         add(.findFiles, #"{"type":"find_files","query":"filename or keywords"}  — find files with Spotlight"#)
         add(.shortcuts, #"{"type":"run_shortcut","name":"Shortcut name","input":"optional"}  — run one of the user's Shortcuts"#)
@@ -559,6 +583,9 @@ final class VOAssistantController: ObservableObject {
         A screenshot of the user's screen is attached. A red circle marks where their cursor is pointing — \
         "this", "that", "here", "him", "her" usually mean whatever is under or right next to it.
         """ : ""
+        let learned = VOVocabularyMemory.shared.ranked(limit: 40, sources: ["typed", "assistant"])
+        let vocabulary = learned.isEmpty ? "" : "\nNames the user often says, spelled the way they write them (speech recognition may mishear them): "
+            + learned.joined(separator: ", ") + "."
         let promptTip = settings.isEnabled(.createPrompt)
             ? "\nIf the user asks you to write a prompt for another AI tool, produce a clear, well-structured prompt (use type_text to put it where they are)." : ""
 
@@ -579,6 +606,9 @@ final class VOAssistantController: ObservableObject {
           Use ISO 8601 local times for dates and times. Use people's names exactly as the user said them — VoiceOS looks them up in Contacts. \
         Write message and email bodies in the user's voice, ready to send. Anything that sends or changes something is shown to the user for confirmation first, so propose it confidently.
         - "remember": optional short durable facts the user just revealed about themselves or their preferences (e.g. "Manager is Tommy"). Usually omit.\(screen)\(promptTip)
+        Do exactly what was asked, the way a person at the keyboard would. "Open X", "go to X" or "pull up X on YouTube" means X's own page: use open_page, \
+        never a search-results link and never web_search. "Play" or "watch" something means the video itself (open_page with kind "video"). \
+        Use web_search only when the user asks to search or wants information you don't have. Don't ask a follow-up question when a sensible default exists.\(vocabulary)
         If you can't do something with these actions, say so briefly and help as best you can.
         """
     }

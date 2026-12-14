@@ -42,7 +42,7 @@ struct VODictationSettingsView: View {
 
             VOCard {
                 VOCardHeader(symbol: "waveform", title: "Speech recognition", subtitle: "Runs entirely on this Mac — your audio never leaves it.") {
-                    VOSegmentedPill(options: VOSpeechEngine.allCases.map { ($0, $0.label) }, selection: $settings.speechEngine, compact: true)
+                    VOSegmentedPill(options: VOSpeechEngine.available.map { ($0, $0.label) }, selection: $settings.speechEngine, compact: true)
                 }
                 Text(settings.speechEngine.detail).font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
                 HStack {

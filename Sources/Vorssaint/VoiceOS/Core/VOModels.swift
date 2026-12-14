@@ -159,14 +159,25 @@ enum VOPolishEngine: String, Codable, CaseIterable, Identifiable {
 // MARK: - Speech
 
 enum VOSpeechEngine: String, Codable, CaseIterable, Identifiable {
-    case apple, whisper
+    case handy, apple, whisper
     var id: String { rawValue }
-    var label: String { self == .apple ? "Apple on-device" : "Whisper (local)" }
-    var detail: String {
-        self == .apple
-            ? "Streams as you talk. Runs offline on this Mac."
-            : "whisper.cpp on this Mac. Words appear as you talk, and it knows names far better."
+    var label: String {
+        switch self {
+        case .handy: return "Handy"
+        case .apple: return "Apple on-device"
+        case .whisper: return "Whisper (local)"
+        }
     }
+    var detail: String {
+        switch self {
+        case .handy:
+            return "The Handy app hears you with the model chosen in it, on this Mac. Notchwise starts and stops it for you; your own Handy shortcut keeps pasting as before."
+        case .apple: return "Streams as you talk. Runs offline on this Mac."
+        case .whisper: return "whisper.cpp on this Mac. Words appear as you talk, and it knows names far better."
+        }
+    }
+    /// The engines this Mac can use: Handy only once it is installed.
+    static var available: [VOSpeechEngine] { allCases.filter { $0 != .handy || VOHandy.isInstalled } }
 }
 
 enum VOWhisperModel: String, CaseIterable, Identifiable, Codable {

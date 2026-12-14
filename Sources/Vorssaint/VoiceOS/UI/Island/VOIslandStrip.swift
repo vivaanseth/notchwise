@@ -93,26 +93,3 @@ struct VOVoiceStrip: View {
     }
 }
 
-/// What the idle island grows to show under the pointer, as VoiceOS's idle
-/// notch did: the Jarvis mark, "Ask Notchwise" and a quiet wave. A click opens
-/// the assistant ready for typing.
-struct VOAskHoverContent: View {
-    let geometry: NotchGeometry
-    let size: CGSize
-
-    var body: some View {
-        HStack(spacing: 6) {
-            VOJarvisGlyph(size: 12)
-            Spacer(minLength: 4)
-            Text("Ask Notchwise").font(.system(size: 10.5, weight: .medium)).foregroundColor(.white.opacity(0.6))
-                .lineLimit(1).fixedSize()
-            Spacer(minLength: 4)
-            VOWaveform(level: 0.2, bars: 4, height: 9, barWidth: 2)
-        }
-        .padding(.horizontal, NotchLayout.shoulder(height: geometry.stripHeight) + 8)
-        .frame(width: size.width, height: geometry.stripHeight)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .transition(.opacity)
-    }
-}

@@ -83,6 +83,10 @@ enum VOActionKit {
         case "open_url":
             return VOActionSpec(title: "Opening link", appName: "Browser", bundleID: nil, symbol: "link", fields: [("URL", "url", false)],
                               primary: "Open", secondary: nil, confirm: false, capability: .openApps)
+        case "open_page":
+            return VOActionSpec(title: "Opening page", appName: "Browser", bundleID: nil, symbol: "link",
+                              fields: [("Page", "name", false), ("On", "site", false)],
+                              primary: "Open", secondary: nil, confirm: false, capability: .openApps)
         case "open_app":
             return VOActionSpec(title: "Opening app", appName: "Finder", bundleID: "com.apple.finder", symbol: "app.fill", fields: [("App", "name", false)],
                               primary: "Open", secondary: nil, confirm: false, capability: .openApps)
@@ -102,7 +106,7 @@ enum VOActionKit {
     }
 
     static let knownTypes: Set<String> = ["send_message", "send_email", "create_event", "create_reminder", "create_note", "run_shortcut",
-                                          "code_task", "web_search", "open_url", "open_app", "find_files", "type_text", "replace_selection", "copy_text"]
+                                          "code_task", "web_search", "open_url", "open_page", "open_app", "find_files", "type_text", "replace_selection", "copy_text"]
 
     // MARK: - Execute
 
@@ -214,6 +218,16 @@ enum VOActionKit {
             guard let url = URL(string: s) else { throw VOError("That link doesn't look right.") }
             NSWorkspace.shared.open(url)
             return VOActionOutcome(message: "Opened \(url.host ?? s)")
+
+        case "open_page":
+            // Found the way a person would: the channel, profile or site
+            // itself, never a page of search results for it.
+            let video = a["kind"].lowercased() == "video"
+            guard let url = await VOWebLookup.page(named: a["name"], site: a["site"], video: video) else {
+                throw VOError("I couldn't find a page for \"\(a["name"])\".")
+            }
+            NSWorkspace.shared.open(url)
+            return VOActionOutcome(message: "Opened \(url.host.map { $0.replacingOccurrences(of: "www.", with: "") } ?? a["name"])")
 
         case "open_app":
             guard let url = findApp(a["name"]) else { throw VOError("I couldn't find an app called \"\(a["name"])\".") }

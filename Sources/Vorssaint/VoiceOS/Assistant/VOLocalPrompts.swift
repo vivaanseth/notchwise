@@ -24,7 +24,7 @@ enum VOLocalPrompts {
         if s.isEnabled(.reminders) { types.append("create_reminder{title,due}") }
         if s.isEnabled(.notes) { types.append("create_note{title,body}") }
         if s.isEnabled(.webSearch) { types.append("web_search{query}") }
-        if s.isEnabled(.openApps) { types += ["open_app{name}", "open_url{url}"] }
+        if s.isEnabled(.openApps) { types += ["open_app{name}", "open_page{name,site,kind}", "open_url{url}"] }
         if s.isEnabled(.findFiles) { types.append("find_files{query}") }
         types.append("type_text{text}")
         return """
@@ -49,13 +49,17 @@ enum VOLocalPrompts {
         JOB "agent": answer or act. Fields: "escalate" (true only if the request needs long writing, careful multi-step reasoning, or facts you don't know), "say" (one short spoken sentence), "actions" (list, may be empty).
         Action types: \(types.joined(separator: " ")).
         Times are ISO 8601 local, like 2026-10-26T17:00:00. Only add an action when the user asks for it. If a Calculator line is given, use its result.
-        You cannot browse or look anything up yourself. To find a person, profile, page or a fact you don't know, add a web_search and say you're searching; never say you found something.
+        You cannot browse or look anything up yourself. To find a fact you don't know, add a web_search and say you're searching; never say you found something.
+        To open someone's or something's own page (a channel, profile, subreddit or official site), use open_page with its name and the site; never a search link. For "play" or "watch", add "kind": "video".
         Job: agent
         User: Remind me to buy milk at 6pm today
         {"escalate": false, "say": "I'll remind you to buy milk at 6 PM.", "actions": [{"type": "create_reminder", "title": "Buy milk", "due": "2026-10-25T18:00:00"}]}
         Job: agent
         User: open notes
         {"escalate": false, "say": "Opening Notes.", "actions": [{"type": "open_app", "name": "Notes"}]}
+        Job: agent
+        User: open mkbhd on youtube
+        {"escalate": false, "say": "Opening MKBHD on YouTube.", "actions": [{"type": "open_page", "name": "MKBHD", "site": "YouTube"}]}
         Job: agent
         User: text Sam I'm running late
         {"escalate": false, "say": "Here's a message to Sam.", "actions": [{"type": "send_message", "to": "Sam", "body": "I'm running late!"}]}
@@ -80,7 +84,7 @@ enum VOLocalPrompts {
         if s.isEnabled(.reminders) { types.append("create_reminder") }
         if s.isEnabled(.notes) { types.append("create_note") }
         if s.isEnabled(.webSearch) { types.append("web_search") }
-        if s.isEnabled(.openApps) { types += ["open_app", "open_url"] }
+        if s.isEnabled(.openApps) { types += ["open_app", "open_page", "open_url"] }
         if s.isEnabled(.findFiles) { types.append("find_files") }
         let dt: [String: Any] = ["type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00$"]
         func str(_ n: Int) -> [String: Any] { ["type": "string", "maxLength": n] }
@@ -89,7 +93,8 @@ enum VOLocalPrompts {
             "properties": [
                 "type": ["type": "string", "enum": types], "to": str(60), "body": str(400), "subject": str(120), "title": str(100),
                 "start": dt, "due": dt, "duration_minutes": ["type": "integer", "minimum": 5, "maximum": 600],
-                "query": str(200), "name": str(60), "url": str(300), "text": str(500),
+                "query": str(200), "name": str(60), "url": str(300), "text": str(500), "site": str(40),
+                "kind": ["type": "string", "enum": ["", "video"]],
             ],
             "required": ["type"],
         ]
@@ -114,6 +119,8 @@ enum VOLocalPrompts {
             lines.append("Earlier — User: \(t.query) / You: \(t.say)")
         }
         if let calculator { lines.append("Calculator: \(calculator)") }
+        let learned = VOVocabularyMemory.shared.ranked(limit: 15, sources: ["typed", "assistant"])
+        if !learned.isEmpty { lines.append("(Names the user says: \(learned.joined(separator: ", ")).)") }
         lines.append("User: \(query)")
         return lines.joined(separator: "\n")
     }

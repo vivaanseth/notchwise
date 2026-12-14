@@ -6,17 +6,23 @@ import Foundation
 import Speech
 import AVFoundation
 
-/// Words recognition should hear as written: the dictionary's, then the
-/// names in Contacts when the app may read them. Names are what a general
-/// recognizer gets wrong most ("Keshav" heard as "case of"). Read at most
-/// every few minutes, and never sent anywhere.
+/// Words recognition should hear as written: the dictionary's, what the
+/// assistant has learned (VOVocabularyMemory), then the names in Contacts
+/// when the app may read them. Names are what a general recognizer gets
+/// wrong most ("Keshav" heard as "case of"). Read at most every few
+/// minutes, and never sent anywhere.
 enum VOVocabulary {
     private static var cached: (date: Date, names: [String])?
 
     static func terms(limit: Int) -> [String] {
         var seen = Set<String>()
         var terms: [String] = []
-        for term in VOSettings.shared.dictionary.map(\.written) + contactNames() {
+        // Names the person used come before Contacts; the apps and music
+        // here fill what room is left.
+        let memory = VOVocabularyMemory.shared
+        let own = memory.ranked(limit: limit, sources: ["typed", "assistant"])
+        let around = memory.ranked(limit: limit, sources: ["music", "apps"])
+        for term in VOSettings.shared.dictionary.map(\.written) + own + contactNames() + around {
             let trimmed = term.trimmingCharacters(in: .whitespaces)
             guard !trimmed.isEmpty, seen.insert(trimmed.lowercased()).inserted else { continue }
             terms.append(trimmed)
@@ -57,6 +63,10 @@ final class VOSpeechSession {
     private var loudest: Float = 0
     /// How many samples had come in when speech was last heard.
     private var spokeUntil = 0
+    /// Handy's recording for this session, started as listening begins; the
+    /// microphone here only shows the level, and stands by in case Handy
+    /// does not answer.
+    private var handyStart: Task<String?, Never>?
 
     var onPartial: ((String) -> Void)?
     var onLevel: ((Float) -> Void)?
@@ -105,6 +115,7 @@ final class VOSpeechSession {
         }
         try capture.start(deviceUID: settings.microphoneUID)
         if engine == .whisper { listenWithWhisper() }
+        if engine == .handy { handyStart = Task { await VOHandy.begin() } }
     }
 
     /// While the key is held: the recording so far, heard again whenever
@@ -132,10 +143,29 @@ final class VOSpeechSession {
         }
     }
 
-    /// Stops listening and returns (transcript, seconds spoken).
+    /// Stops listening and returns (transcript, seconds spoken), the
+    /// transcript corrected by what the assistant has learned to hear.
     func stop() async -> (text: String, duration: Double) {
+        let (text, duration) = await transcribe()
+        return (VOVocabularyMemory.shared.correct(text), duration)
+    }
+
+    private func transcribe() async -> (text: String, duration: Double) {
         let (samples, duration) = capture.stop()
         switch engine {
+        case .handy:
+            let request = await handyStart?.value
+            handyStart = nil
+            // Nothing said: Handy may hand back no text at all, so it is not waited for.
+            guard duration > 0.3, loudest >= VOWhisper.speechLevel else {
+                VOHandy.cancel(request)
+                return ("", duration)
+            }
+            if let request, let text = await VOHandy.finish(request) { return (text, duration) }
+            // Handy did not answer: what was heard here goes to Whisper when
+            // it is on this Mac.
+            guard VOWhisper.isInstalled, duration > 0.3, loudest >= VOWhisper.speechLevel else { return ("", duration) }
+            return ((try? await VOWhisper.transcribe(samples)) ?? "", duration)
         case .apple:
             request?.endAudio()
             // Apple's recognizer draws the words live; Whisper, when it is on
@@ -170,6 +200,10 @@ final class VOSpeechSession {
     }
 
     func cancel() {
+        if let start = handyStart {
+            handyStart = nil
+            Task { VOHandy.cancel(await start.value) }
+        }
         passes?.cancel()
         passes = nil
         capture.stop()

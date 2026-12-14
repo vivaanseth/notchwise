@@ -53,11 +53,60 @@ enum VOBrainRouter {
         case "create_reminder": return has(#"\b(remind|reminder|don't let me forget|dont let me forget)\b"#)
         case "create_note": return has(#"\b(note|jot|write down)\b"#)
         case "web_search": return has(#"\b(search|look up|google|find out|look for)\b"#)
-        case "open_app", "open_url": return has(#"\b(open|launch|start|go to|show me|pull up)\b"#)
+        case "open_app", "open_url", "open_page": return has(#"\b(open|launch|start|go to|show me|pull up|take me to|bring up|visit|play|watch|navigate)\b"#)
         case "find_files": return has(#"\b(find|where is|locate|look for)\b.*\b(file|pdf|doc|document|deck|folder|photo|screenshot|spreadsheet)s?\b"#)
         case "type_text": return has(#"\b(type|write|draft|reply|respond|insert|paste|put)\b"#)
         default: return true
         }
+    }
+
+    /// Asked to open, play or go to something, a model still often answers
+    /// with a page of search results for it ("open MrBeast on YouTube" as
+    /// YouTube's search for MrBeast). Unless the person asked to search,
+    /// such a link, or a web search, becomes the page itself.
+    nonisolated static func refineOpens(_ actions: [VOAssistantAction], query: String) async -> [VOAssistantAction] {
+        let q = query.lowercased()
+        let opening = q.range(of: #"\b(open|go to|take me to|show me|pull up|bring up|visit|navigate to|play|watch|put on)\b"#,
+                              options: .regularExpression) != nil
+        let searching = q.range(of: #"\b(search|look up|google|results)\b"#, options: .regularExpression) != nil
+        guard opening, !searching else { return actions }
+        let video = q.range(of: #"\b(play|watch|put on|video)\b"#, options: .regularExpression) != nil
+        // A web search becomes a page only for a plain "open" or "go to".
+        let going = q.range(of: #"\b(open|go to|take me to|visit|navigate to)\b"#, options: .regularExpression) != nil
+        var refined: [VOAssistantAction] = []
+        for action in actions {
+            if action.type == "web_search", going, !action["query"].isEmpty {
+                refined.append(VOAssistantAction(type: "open_page", fields: ["name": action["query"], "site": "", "kind": video ? "video" : ""]))
+                continue
+            }
+            guard action.type == "open_url", let found = searchedFor(action["url"]) else { refined.append(action); continue }
+            let isYouTube = found.site == "YouTube"
+            refined.append(VOAssistantAction(type: "open_page",
+                                             fields: ["name": found.name, "site": found.site, "kind": isYouTube && video ? "video" : ""]))
+        }
+        return refined
+    }
+
+    /// The site and the words of a search-results address, as YouTube's
+    /// `results?search_query=` or Google's `search?q=`; nil for any other page.
+    nonisolated static func searchedFor(_ address: String) -> (site: String, name: String)? {
+        guard let components = URLComponents(string: address.contains("://") ? address : "https://" + address),
+              let host = components.host?.lowercased() else { return nil }
+        func value(_ names: String...) -> String? {
+            components.queryItems?.first { names.contains($0.name) }?.value.flatMap { $0.isEmpty ? nil : $0 }
+        }
+        let path = components.path.lowercased()
+        if host.hasSuffix("youtube.com"), path.hasPrefix("/results"), let v = value("search_query", "q") { return ("YouTube", v) }
+        if host.hasSuffix("tiktok.com"), path.hasPrefix("/search"), let v = value("q") { return ("TikTok", v) }
+        if host.hasSuffix("twitch.tv"), path.hasPrefix("/search"), let v = value("term") { return ("Twitch", v) }
+        if host.hasSuffix("reddit.com"), path.hasPrefix("/search"), let v = value("q") { return ("Reddit", v) }
+        if host.hasSuffix("instagram.com"), path.contains("search"), let v = value("q", "query") { return ("Instagram", v) }
+        if host.hasSuffix("linkedin.com"), path.contains("search"), let v = value("keywords") { return ("LinkedIn", v) }
+        if (host.hasSuffix("x.com") || host.hasSuffix("twitter.com")), path.hasPrefix("/search"), let v = value("q") { return ("X", v) }
+        if host.contains("google."), path.hasPrefix("/search"), let v = value("q") { return ("", v) }
+        if host.hasSuffix("bing.com"), path.hasPrefix("/search"), let v = value("q") { return ("", v) }
+        if host.hasSuffix("duckduckgo.com"), let v = value("q") { return ("", v) }
+        return nil
     }
 
     /// Small models fumble dates and stuff them into titles. Apple's date detector reads "tomorrow at 5pm"
@@ -96,12 +145,55 @@ enum VOBrainRouter {
     /// the profile itself before settling for the site's own search.
     nonisolated static func lookup(_ query: String)
         -> (say: String, action: VOAssistantAction, person: (site: VOWebLookup.Site, name: String)?)? {
-        let pattern = #"(?i)^\s*(?:hey\s+\w+[,\s]+)?(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?(?:find|look\s*up|search(?:\s+for)?|google|pull\s+up)\s+(?:me\s+)?(.+?)[\s?.!]*$"#
-        guard let match = query.range(of: pattern, options: .regularExpression),
-              let regex = try? NSRegularExpression(pattern: pattern),
-              let result = regex.firstMatch(in: query, range: NSRange(match, in: query)),
-              let range = Range(result.range(at: 1), in: query) else { return nil }
-        var subject = String(query[range]).trimmingCharacters(in: .whitespaces)
+        let lead = #"(?i)^\s*(?:hey\s+\w+[,\s]+)?(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?"#
+        func captured(_ pattern: String) -> String? {
+            guard let regex = try? NSRegularExpression(pattern: lead + pattern),
+                  let result = regex.firstMatch(in: query, range: NSRange(query.startIndex..., in: query)),
+                  let range = Range(result.range(at: 1), in: query) else { return nil }
+            return String(query[range]).trimmingCharacters(in: .whitespaces)
+        }
+        // "Play" or "watch" something on YouTube opens the video itself.
+        if let what = captured(#"(?:play|watch|put\s+on)\s+(?:me\s+)?(.+?)\s+(?:on|from)\s+you\s*tube[\s?.!]*$"#),
+           !what.isEmpty {
+            let search = VOWebLookup.youTubeVideo.search(what)
+            return ("Playing \(what) on YouTube.", VOAssistantAction(type: "open_url", fields: ["url": search.absoluteString]),
+                    (VOWebLookup.youTubeVideo, what))
+        }
+        // "Open" or "go to" someone on a site opens their page there, never
+        // the site's search for them.
+        if let subject = captured(#"(?:open(?:\s+up)?|go\s+to|take\s+me\s+to|show\s+me|bring\s+up|navigate\s+to|visit)\s+(.+?)[\s?.!]*$"#),
+           let site = VOWebLookup.site(in: subject) {
+            let named = subject.replacingOccurrences(of: #"(?i)\b("# + site.spoken + #"|channel|profile|page|account|handle|on|the|a)\b"#,
+                                                   with: " ", options: .regularExpression)
+                .replacingOccurrences(of: #"(?i)['’]s\b"#, with: "", options: .regularExpression)
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            let who2 = named.replacingOccurrences(of: #"(?i)^(for|of)\s+"#, with: "", options: .regularExpression)
+            if site.name == "YouTube", subject.range(of: #"(?i)\bvideos?\b"#, options: .regularExpression) != nil {
+                let what = who2.replacingOccurrences(of: #"(?i)\bvideos?\b"#, with: " ", options: .regularExpression)
+                    .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+                if !what.isEmpty {
+                    return ("Opening \(what) on YouTube.",
+                            VOAssistantAction(type: "open_url", fields: ["url": VOWebLookup.youTubeVideo.search(what).absoluteString]),
+                            (VOWebLookup.youTubeVideo, what))
+                }
+            }
+            // The person's own pages, as "my subscriptions", are the site's to
+            // show, and a question is the model's to answer.
+            let who = who2
+            // "Open YouTube and play lofi" is two requests, the model's to read.
+            if who.range(of: #"(?i)\b(and|then)\b"#, options: .regularExpression) != nil { return nil }
+            if !who.isEmpty,
+               who.range(of: #"(?i)^(my|our|your|what|whats|what's|how|why|when|where|who|which|trending|popular|latest|new)\b"#,
+                         options: .regularExpression) == nil {
+                return ("Opening \(who) on \(site.name).",
+                        VOAssistantAction(type: "open_url", fields: ["url": site.search(who).absoluteString]), (site, who))
+            }
+            return nil
+        }
+        guard var subject = captured(#"(?:find|look\s*up|search(?:\s+for)?|google|pull\s+up)\s+(?:me\s+)?(.+?)[\s?.!]*$"#)
+        else { return nil }
+        let searching = query.range(of: #"(?i)\bsearch\b"#, options: .regularExpression) != nil
         // "His LinkedIn" or "this person" points at the screen, which a
         // search for the pronoun would not find.
         if subject.range(of: #"(?i)\b(his|her|hers|their|this|that|these|those|him|them|it)\b"#,
@@ -118,7 +210,8 @@ enum VOBrainRouter {
         func encoded(_ text: String) -> String {
             text.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? text
         }
-        if let site = VOWebLookup.site(in: subject) {
+        // Searching YouTube shows its results; finding someone there opens their channel.
+        if let site = VOWebLookup.site(in: subject), !(searching && site.name == "YouTube") {
             let who = strip(site.spoken + #"|profile|page|account|handle|on|the|a"#)
             guard !who.isEmpty else { return nil }
             // Names are said as names, however they were typed.

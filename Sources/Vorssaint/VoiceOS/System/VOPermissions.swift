@@ -18,7 +18,7 @@ final class VOPermissions: ObservableObject {
 
     private init() { refresh() }
 
-    var essentialsGranted: Bool { microphone && accessibility && (speech || VOSettings.shared.speechEngine == .whisper) }
+    var essentialsGranted: Bool { microphone && accessibility && (speech || VOSettings.shared.speechEngine != .apple) }
 
     func refresh() {
         microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
