@@ -23,6 +23,8 @@ enum VOSnapshotter {
 
     private static func run(_ out: URL) async {
         let settings = VOSettings.shared
+        // The island's first-run welcome would stand in front of every page.
+        UserDefaults.standard.set(true, forKey: DefaultsKey.notchHelloShown)
         let wasOnboarded = settings.onboardingDone
         let wasHistory = settings.saveHistory
         // The VoiceOS pages, in Vorssaint's Settings window with its sidebar.
@@ -64,6 +66,10 @@ enum VOSnapshotter {
             }
         }
         await pause(1.2)
+        if island.showingHello {
+            island.collapse()
+            await pause(0.9)
+        }
         shot("10-island-idle.png")
         await ensureOpen { agent.open(focus: false) }
         await pause(0.4)
@@ -122,13 +128,13 @@ enum VOSnapshotter {
             shot("50-page-\(module.rawValue).png")
         }
         // Every control the app has, then a Mix widget on the home holding
-        // a slider, the keyboard lock and two readings, and its editor.
+        // the keyboard lock, a switch and readings, and its editor.
         island.openEverything()
         await pause(1.4)
         shot("51-everything.png")
         let layout = NotchHomeLayout.shared
-        for piece in [NotchPiece.level(.volume), .command("action.cleaningMode"), .reading(.time), .reading(.battery),
-                      .command("action.keepAwake")] {
+        for piece in [NotchPiece.command("action.cleaningMode"), .command("action.keepAwake"), .reading(.time),
+                      .reading(.battery), .reading(.date), .reading(.focus)] {
             layout.addPiece(piece)
         }
         island.openHome()
