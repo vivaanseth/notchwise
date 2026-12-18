@@ -64,7 +64,7 @@ struct NotchPiecesStrings {
             .addToHome: "Ana sayfaya ekle", .addedToHome: "Ana sayfaya eklendi", .confirmAgain: "Onaylamak için yeniden tıklayın",
             .mix: "Karışım", .mixHint: "İstediğiniz denetimler, anahtarlar ve değerler bir arada",
             .choosePieces: "İçindekiler", .noResults: "Eşleşen yok", .fullPanel: "Tam panel",
-            .emptyMix: "Ana sayfayı düzenleyip bu widget'ın içeriğini seçin", .moveEarlier: "Öne al", .moveLater: "Sona al",
+            .emptyMix: "Ana sayfayı düzenleyip bu widget’ın içeriğini seçin", .moveEarlier: "Öne al", .moveLater: "Sona al",
         ],
         .ru: [
             .search: "Поиск по всем элементам", .levels: "Уровни", .readings: "Показатели", .actions: "Действия",

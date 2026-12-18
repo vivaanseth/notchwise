@@ -327,7 +327,7 @@ final class NotchSpotifyService: ObservableObject {
                 tell application id "com.spotify.client"
                     play track "\(playing.track)"
                     delay 0.5
-                    set player position to \(String(format: "%.1f", playing.position))
+                    set player position to \(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), playing.position))
                 end tell
                 """)?.executeAndReturnError(&error)
             }
