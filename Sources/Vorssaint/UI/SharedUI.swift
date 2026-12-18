@@ -198,7 +198,8 @@ struct HUDBackdrop: View {
 #if compiler(>=6.2)
         if #available(macOS 26.0, *) { return enabled && !reduceTransparency }
 #endif
-        return false
+        // Built with an older SDK, Apple's glass is still reached at run time.
+        return SystemGlass.isAvailable && enabled && !reduceTransparency
     }
 
     var body: some View {
@@ -221,7 +222,21 @@ struct HUDBackdrop: View {
             classicBackdrop
         }
 #else
-        classicBackdrop
+        if Self.drawsLiquidGlass(enabled: liquidGlassEnabled, reduceTransparency: reduceTransparency) {
+            Color.clear
+                .systemGlassBackground(cornerRadius: cornerRadius)
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(colorScheme == .dark ? Color.black : Color.white)
+                        .opacity(plateOpacity)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.08), lineWidth: 0.8)
+                )
+        } else {
+            classicBackdrop
+        }
 #endif
     }
 

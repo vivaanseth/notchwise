@@ -157,7 +157,7 @@ struct NotchMusicView: View {
         let opens = player != nil
         let openTitle = player.map { NotchPreferredPlayer.openTitle(for: $0) } ?? ""
         return VStack(spacing: NotchLayout.musicHeadSpacing) {
-            head(corner: !band.besideCamera && band.pageSectionsButton) {
+            head(corner: !band.besideCamera && (band.pageSectionsButton || band.homeButton)) {
                 // With a music app to open, the cover and the buttons below open it.
                 Button { NotchPreferredPlayer.open() } label: {
                     NotchArtwork(image: nil, size: NotchLayout.musicArtworkSize)
@@ -221,8 +221,12 @@ struct NotchMusicView: View {
     }
 
     /// The island's way to its sections where its row does not hold it.
-    @ViewBuilder private var sectionsButton: some View {
-        if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }
+    /// With the way home before it, which leads every page but the home.
+    private var sectionsButton: some View {
+        HStack(spacing: 6) {
+            if band.homeButton { NotchHomeButton() }
+            if band.pageSectionsButton { NotchSectionsButton(action: NotchService.shared.toggleSections) }
+        }
     }
 
     private func extraButton(_ target: MusicExtra, title: String, symbol: String) -> some View {
@@ -263,7 +267,7 @@ struct NotchMusicView: View {
     /// of buttons, as a phone's island lays out its player.
     private func player(_ playback: NotchPlayback) -> some View {
         VStack(spacing: 0) {
-            head(corner: !band.besideCamera && (showsLyrics || showsQueue || band.pageSectionsButton)) {
+            head(corner: !band.besideCamera && (showsLyrics || showsQueue || band.pageSectionsButton || band.homeButton)) {
                 Button { RadialNowPlayingApplication.open(playback.track) } label: {
                     NotchArtwork(image: service.artwork, size: NotchLayout.musicArtworkSize, source: playback.track)
                         .scaleEffect(playback.isPlaying || reduceMotion ? 1 : 0.94)

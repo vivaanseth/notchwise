@@ -258,6 +258,10 @@ struct NotchBand: Equatable {
     var trailingSectionsButton = false
     /// Where the row does not hold it, such a page shows it itself.
     var pageSectionsButton = false
+    /// The way home leads the row: the island shows something other than
+    /// its home. A page that lays out its leading side itself shows it
+    /// beside its own controls instead.
+    var homeButton = false
 
     init() {}
 
@@ -272,7 +276,9 @@ struct NotchBand: Equatable {
     }
 
     /// What the leading side leaves the page's own controls.
-    var leadingRoom: CGFloat { max(0, side - (sectionsButton ? Self.sectionsButtonRoom : 0)) }
+    var leadingRoom: CGFloat {
+        max(0, side - (sectionsButton ? Self.sectionsButtonRoom : 0) - (homeButton ? Self.sectionsButtonRoom : 0))
+    }
 }
 
 /// Shared measurements keep the window's content budget and its SwiftUI

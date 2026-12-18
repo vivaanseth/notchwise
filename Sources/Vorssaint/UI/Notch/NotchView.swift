@@ -280,7 +280,8 @@ struct NotchView: View {
     /// click away anywhere on it, and Settings on Command-Comma too.
     private var expanded: some View {
         let geometry = service.expandedGeometry
-        let band = NotchBand(geometry: geometry, contentWidth: service.contentSize.width)
+        var band = NotchBand(geometry: geometry, contentWidth: service.contentSize.width)
+        band.homeButton = service.awayFromHome && !service.modules.isEmpty
         let wraps = geometry.pageTop == .wrapsCamera
         return page
             // A new page settles in from a soft blur while the shape springs
@@ -326,7 +327,7 @@ struct NotchView: View {
     /// What the open island shows, so new content can settle in when it changes.
     private var arrivalKey: String {
         if service.showingSections { return "sections" }
-        if service.showingAppPanel { return "panel" }
+        if service.showingAppPanel { return service.showingEverything ? "everything" : "panel" }
         if let metric = service.selectedMetric { return "metric.\(metric)" }
         return service.modules.isEmpty ? "empty" : service.selected.rawValue
     }
@@ -435,6 +436,7 @@ struct NotchView: View {
     }
 
     @ViewBuilder private func bandLeading(_ band: NotchBand) -> some View {
+        if band.homeButton { NotchHomeButton() }
         if service.showingSections {
             NotchIconButton(symbol: "chevron.left", title: l10n.s.obBack, action: service.toggleSections)
             // Beside the camera the field takes the rest of its side.
@@ -452,6 +454,9 @@ struct NotchView: View {
     /// The island's own actions, on a secondary click anywhere a page has no
     /// menu of its own. The floating buttons and the keys reach them too.
     @ViewBuilder private var islandMenu: some View {
+        Button(action: service.openEverything) {
+            Label(FeatureStrings.notchHub(l10n.language).allControls, systemImage: "square.grid.3x3.fill")
+        }
         if !service.modules.isEmpty {
             Button(action: service.toggleSections) {
                 Label(service.showingSections ? l10n.s.obBack : text.sectionsTitle, systemImage: "square.grid.2x2")
@@ -547,7 +552,11 @@ struct NotchView: View {
 
     @ViewBuilder private var content: some View {
         if service.showingAppPanel {
-            MenuPanelView(notchSize: pageSize)
+            if service.showingEverything {
+                NotchEverythingView(service: service, size: pageSize)
+            } else {
+                MenuPanelView(notchSize: pageSize)
+            }
         } else if let metric = service.selectedMetric {
             if metric == .fan {
                 NotchFanControlView()

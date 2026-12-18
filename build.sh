@@ -284,6 +284,7 @@ if (( TEST )); then
         Sources/Vorssaint/Core/Defaults.swift
         Sources/Vorssaint/Core/NotchStrings.swift
         Sources/Vorssaint/Core/NotchExtrasStrings.swift
+        Sources/Vorssaint/Core/NotchPiecesStrings.swift
         Sources/Vorssaint/Services/Audio/MixerEqualizer.swift
         Sources/Vorssaint/Core/NotchTourStrings.swift
         Sources/Vorssaint/Core/NotchEditorStrings.swift

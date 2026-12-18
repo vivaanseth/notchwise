@@ -183,6 +183,7 @@ struct NotchHomeWidgetContent: View {
         let wide = size.width >= 230
         let narrow = size.width < 130
         switch item.widget {
+        case .mix: NotchHomeMixWidget(service: service, pieces: item.pieces, size: size)
         case .clock: NotchHomeSky(compact: size.width < 300, timeOnly: narrow)
         case .music: NotchHomeMusicCard(service: service, compact: size.width < 260)
         case .agents:

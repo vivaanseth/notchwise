@@ -91,6 +91,8 @@ struct VOVoicePage: View {
             NotchHubPageBar(service: service)
         }, trailing: {
             // The home's widgets are arranged in place.
+            // Every control the app has, one click from the home.
+            if showsHub { NotchEverythingButton(service: service) }
             if showsHub { NotchHomeEditButton() }
             if assistant, agent.showsConversation {
                 NotchIconButton(symbol: "square.and.pencil", title: "New conversation") {

@@ -8,6 +8,9 @@ import SwiftUI
 
 /// A widget the island's home can hold.
 enum NotchHomeWidget: String, Codable, CaseIterable, Identifiable {
+    /// Any pieces of the app together: sliders, switches, actions and
+    /// readings, in whatever mix. First, so the gallery offers it first.
+    case mix
     case clock, date, worldClock, weather, battery
     case music, agents, aiSpend
     case pomodoro, timer, downloads, upNext
@@ -46,6 +49,7 @@ enum NotchHomeWidget: String, Codable, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .mix: return "square.grid.3x2.fill"
         case .clock: return "clock"
         case .date: return "calendar.day.timeline.left"
         case .worldClock: return "globe"
@@ -72,6 +76,7 @@ enum NotchHomeWidget: String, Codable, CaseIterable, Identifiable {
 
     var tint: Color {
         switch self {
+        case .mix: return .purple
         case .clock, .worldClock: return .blue
         case .date, .upNext: return .red
         case .weather: return .cyan
@@ -94,6 +99,7 @@ enum NotchHomeWidget: String, Codable, CaseIterable, Identifiable {
         let activities = FeatureStrings.notchActivities(language)
         let s = L10n.shared.s
         switch self {
+        case .mix: return FeatureStrings.notchPieces(language).mix
         case .clock: return extras.clock
         case .date: return extras.date
         case .worldClock: return extras.worldClock
@@ -118,6 +124,7 @@ enum NotchHomeWidget: String, Codable, CaseIterable, Identifiable {
     /// How wide, in columns of four, and how tall a new one is.
     var standardSize: (columns: Int, height: CGFloat) {
         switch self {
+        case .mix: return (4, 96)
         case .clock: return (4, 56)
         case .date, .battery, .keepAwake, .microphone: return (1, 76)
         case .worldClock, .weather, .aiSpend, .focus: return (2, 56)
@@ -146,7 +153,7 @@ enum NotchHomeWidget: String, Codable, CaseIterable, Identifiable {
     /// Whether the widget has choices of its own beyond its size.
     var hasOptions: Bool {
         switch self {
-        case .shortcuts, .pomodoro, .worldClock, .vitals, .aiSpend: return true
+        case .mix, .shortcuts, .pomodoro, .worldClock, .vitals, .aiSpend: return true
         default: return false
         }
     }
@@ -256,6 +263,8 @@ struct NotchHomeOptions: Codable, Hashable {
     var timeZone: String?
     var metrics: [NotchHomeMetric]?
     var period: String?
+    /// What a Mix widget holds, in order.
+    var pieces: [NotchPiece]?
 
     static let empty = NotchHomeOptions()
 }
@@ -323,6 +332,7 @@ struct NotchHomeItem: Codable, Hashable, Identifiable {
     var metrics: [NotchHomeMetric] { options.metrics ?? NotchHomeMetric.standard }
     var timeZone: String { options.timeZone ?? NotchHomeTimeZones.standard }
     var period: AgentPeriod { options.period.flatMap(AgentPeriod.init(rawValue:)) ?? .today }
+    var pieces: [NotchPiece] { options.pieces ?? [] }
 }
 
 /// A saved item that may name a widget this version no longer has.
@@ -399,8 +409,22 @@ final class NotchHomeLayout: ObservableObject {
         save()
     }
 
-    func add(_ widget: NotchHomeWidget) {
-        items.append(NotchHomeItem(widget: widget))
+    @discardableResult
+    func add(_ widget: NotchHomeWidget) -> UUID {
+        let item = NotchHomeItem(widget: widget)
+        items.append(item)
+        save()
+        return item.id
+    }
+
+    /// Puts a piece in the last Mix widget, or in a new one at the end.
+    func addPiece(_ piece: NotchPiece) {
+        if let index = items.lastIndex(where: { $0.widget == .mix }) {
+            guard !items[index].pieces.contains(piece) else { return }
+            items[index].options.pieces = items[index].pieces + [piece]
+        } else {
+            items.append(NotchHomeItem(widget: .mix, options: NotchHomeOptions(pieces: [piece])))
+        }
         save()
     }
 

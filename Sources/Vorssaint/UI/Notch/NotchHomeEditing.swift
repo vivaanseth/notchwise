@@ -128,8 +128,10 @@ struct NotchHomeGallery: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                 ForEach(widgets) { widget in
                     Button {
-                        layout.add(widget)
+                        let id = layout.add(widget)
                         layout.showingGallery = false
+                        // A Mix holds nothing until it is told what to.
+                        if widget == .mix { layout.configuring = id }
                     } label: {
                         VStack(spacing: 6) {
                             Image(systemName: widget.symbol)
@@ -226,6 +228,7 @@ struct NotchHomeWidgetEditor: View {
 
     @ViewBuilder private var options: some View {
         switch item.widget {
+        case .mix: NotchHomeMixOptions(item: item)
         case .shortcuts: shortcutOptions
         case .pomodoro: NotchHomePomodoroOptions()
         case .worldClock: zoneOptions

@@ -22,6 +22,8 @@ if AppInfo.sharingServer == nil {
 MergedSettingsImport.showAllControlsOnce()
 MergedSettingsImport.removeCompanionOnce()
 MergedSettingsImport.showBatteryCareOnce()
+MergedSettingsImport.trimIslandPagesOnce()
+MergedSettingsImport.useAppleGlassOnce(available: SystemGlass.isAvailable)
 NotchControlItem.keyboardLightIsSupported = { BrightnessService.keyboardLightIsSupported }
 NotchControlItem.hasBattery = { PowerSampler.hasInternalBattery }
 MouseAccelerationGuard.runIfRequestedAndExit()

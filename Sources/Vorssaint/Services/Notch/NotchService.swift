@@ -152,6 +152,9 @@ final class NotchService: ObservableObject {
         didSet { if selected != oldValue { syncVoicePage() } }
     }
     @Published private(set) var showingAppPanel = false
+    /// The app panel's place shows every control the app has, to search and
+    /// click, instead of the menu panel.
+    @Published var showingEverything = false
     @Published private(set) var showingSections = false
     @Published private(set) var sectionQuery = ""
     @Published var highlightedSection: NotchModule? { didSet { revealHighlightedSection() } }
@@ -669,6 +672,13 @@ final class NotchService: ObservableObject {
         open(homeModule)
     }
 
+    /// The open island shows something other than its home as it is: another
+    /// page, the gallery of sections or a detail. Its top row then leads
+    /// with the way home.
+    var awayFromHome: Bool {
+        showingSections || showingAppPanel || selectedMetric != nil || selected != homeModule
+    }
+
     /// Leaving closes the island when the pointer opened it, by hover or by a
     /// click, except while something typed in it is still there to lose.
     private var leavesOnExit: Bool {
@@ -1109,7 +1119,9 @@ final class NotchService: ObservableObject {
     }
     /// A detail's title, the app panel's, or the island's own with no sections.
     var detailTitle: String {
-        if showingAppPanel { return "Notchwise" }
+        if showingAppPanel {
+            return showingEverything ? FeatureStrings.notchHub(L10n.shared.language).allControls : "Notchwise"
+        }
         let language = L10n.shared.language
         guard let metric = selectedMetric else { return FeatureStrings.notch(language).title }
         // The fan card opens Fan Control, so its page shares that title.
@@ -2143,7 +2155,7 @@ final class NotchService: ObservableObject {
             case .screenshot: perform { ScreenshotService.shared.capture() }
             case .recording: perform { ScreenRecorderService.shared.toggle() }
             case .speedTest: showMetric(.network)
-            case .panel: openAppPanel()
+            case .panel: openEverything()
             case .mixer: select(.mixer)
             case .music: select(.music)
             case .timer: select(.timer)
@@ -2190,11 +2202,19 @@ final class NotchService: ObservableObject {
     /// `section`: the panel's section to show first; its tabs reach the rest.
     func openAppPanel(toggle: Bool = false, section: PanelSectionID? = nil) {
         if toggle, expanded, showingAppPanel, !showingSections, !showingCommandBar { collapse(); return }
+        showingEverything = false
         if let section { MenuPanelFocus.shared.focus(section) } else { MenuPanelFocus.shared.showNormalPanel() }
         open(.controls, appPanel: true)
         // The toggling route is the menu bar's. Opened from there, the panel
         // has nothing behind it and closes on Escape, like the menu panel.
         if toggle { detailHasPage = false }
+    }
+
+    /// Every control the app has, in the island: from the home's row, the
+    /// Controls page's All controls tile, and the island's menu.
+    func openEverything() {
+        if !showingEverything { showingEverything = true }
+        open(.controls, appPanel: true)
     }
 
     func openQuickPanel(toggle: Bool = false) -> Bool {

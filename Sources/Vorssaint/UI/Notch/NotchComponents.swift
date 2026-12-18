@@ -195,6 +195,20 @@ struct NotchIconButton: View {
     }
 }
 
+/// The way home, one click from every page, gallery and detail: it leads
+/// the top row wherever the island shows anything but its home as it is.
+struct NotchHomeButton: View {
+    @ObservedObject private var l10n = L10n.shared
+
+    var body: some View {
+        let service = NotchService.shared
+        let key = service.homeModule.map { "  ⌥⌘" + $0.shortcutKey.uppercased() } ?? ""
+        NotchIconButton(symbol: "house.fill", title: FeatureStrings.notchHub(l10n.language).home + key,
+                        action: service.openHome)
+            .accessibilityIdentifier("notch.home")
+    }
+}
+
 /// The island's way to its sections, in its top row or on a page that
 /// lays out its own top, while nothing floating beside the island offers it.
 struct NotchSectionsButton: View {
@@ -568,7 +582,9 @@ struct NotchSurfaceBackground: View {
             // transition happen in plain black.
             Color.black.opacity(showsGlass || showsTranslucent ? presentation.restingBlack : 1)
             if showsGlass, presentation.restingBlack < 1 {
-                liquidGlass
+                // Apple's own glass where macOS draws it, with no screen
+                // capture; the app's lens everywhere else.
+                if SystemGlass.isAvailable { systemGlass } else { liquidGlass }
             }
             if showsTranslucent, presentation.restingBlack < 1 {
                 translucentOrBlack
@@ -593,6 +609,30 @@ struct NotchSurfaceBackground: View {
 }
 
 extension NotchSurfaceBackground {
+    /// Apple's Liquid Glass over the island's box, on macOS 26. The canvas's
+    /// silhouette clips it to the island's outline; black holds where the
+    /// island meets the screen's edge, as the resting island does, and a
+    /// light smoke keeps white text readable over a bright window.
+    @ViewBuilder var systemGlass: some View {
+        let box = presentation.contour.boundingRect
+        if !box.isNull, box.width > 0, box.height > 0 {
+            let strip = min(1, max(presentation.stripHeight, 32) / box.height)
+            let smoke = contrast == .increased ? 0.45 : 0.22
+            ZStack {
+                SystemGlassView(style: .regular)
+                LinearGradient(stops: [.init(color: .black, location: 0),
+                                       .init(color: .black, location: strip * 0.7),
+                                       .init(color: .black.opacity(smoke + 0.15), location: min(1, strip + 0.18)),
+                                       .init(color: .black.opacity(smoke), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+            }
+            .opacity(1 - presentation.restingBlack)
+            .frame(width: box.width, height: box.height)
+            .padding(EdgeInsets(top: box.minY, leading: box.minX, bottom: 0, trailing: 0))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
     /// The island's Liquid Glass over its box. It opens as the resting black
     /// lets go, and keeps black under the camera and at the strip's height.
     @ViewBuilder var liquidGlass: some View {
@@ -721,7 +761,12 @@ struct NotchControlSurface: ViewModifier {
                     content.background(selected ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
                 }
 #else
-                content.background(selected ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
+                if glass, !reduceTransparency, SystemGlass.isAvailable {
+                    content.background(selected ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
+                        .background(SystemGlassView(cornerRadius: cornerRadius).allowsHitTesting(false))
+                } else {
+                    content.background(selected ? AnyShapeStyle(NotchStyle.selected) : AnyShapeStyle(NotchStyle.platter), in: shape)
+                }
 #endif
             }
         }

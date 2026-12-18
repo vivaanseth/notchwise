@@ -115,6 +115,30 @@ enum VOSnapshotter {
         island.open(sections: true)
         await pause(1.0)
         shot("17-island-sections.png")
+        // Every page the island has, one after another.
+        for module in island.modules {
+            island.select(module)
+            await pause(0.9)
+            shot("50-page-\(module.rawValue).png")
+        }
+        // Every control the app has, then a Mix widget on the home holding
+        // a slider, the keyboard lock and two readings, and its editor.
+        island.openEverything()
+        await pause(1.4)
+        shot("51-everything.png")
+        let layout = NotchHomeLayout.shared
+        for piece in [NotchPiece.level(.volume), .command("action.cleaningMode"), .reading(.time), .reading(.battery),
+                      .command("action.keepAwake")] {
+            layout.addPiece(piece)
+        }
+        island.openHome()
+        await pause(1.4)
+        shot("52-home-mix.png")
+        layout.editing = true
+        layout.configuring = layout.items.last { $0.widget == .mix }?.id
+        await pause(1.2)
+        shot("53-mix-editor.png")
+        layout.editing = false
         island.collapse()
         await pause(0.9)
         // The pointer resting on the closed island: the dock of pages.

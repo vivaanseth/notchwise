@@ -207,7 +207,18 @@ private struct PanelGlassSurface: View {
             standardSurface
         }
 #else
-        standardSurface
+        // Built with an older SDK, Apple's glass is still reached at run time.
+        if liquidGlassEnabled, !reduceTransparency, SystemGlass.isAvailable {
+            Rectangle()
+                .fill(Color.clear)
+                .systemGlassBackground()
+                .overlay(
+                    Rectangle()
+                        .fill(PanelSurface.baseFill(for: colorScheme).opacity(colorScheme == .light ? 0.35 : 0.45))
+                )
+        } else {
+            standardSurface
+        }
 #endif
     }
 

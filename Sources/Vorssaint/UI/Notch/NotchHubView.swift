@@ -621,11 +621,9 @@ struct NotchHubPageBar: View {
     @State private var room: CGFloat = 0
     private static let pitch: CGFloat = 28 + 2
 
-    /// On the home every other page; on any other page the home leads them,
-    /// so every page is a click from every other.
-    private var pages: [NotchModule] {
-        service.selected == .voice ? service.hubModules : service.modules
-    }
+    /// Every page but the home, which the row's own house leads with on
+    /// every other page, so every page is a click from every other.
+    private var pages: [NotchModule] { service.hubModules }
 
     var body: some View {
         let pages = pages

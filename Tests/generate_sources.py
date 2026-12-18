@@ -1324,7 +1324,7 @@ def main():
               .replace("NotchSupport.isEnabled()", "NotchSupport.isEnabled(in: ReviewDefaults.current)")
           + "func removeHoverExitMonitors() {}\n"
           + "func learnChoice(_ module: NotchModule) {}\nvar fittingPage: NotchModule? { nil }\n"
-          + "var openedByClick = false\n"
+          + "var openedByClick = false\nvar showingEverything = false\n"
           + declaration(notch, "    func showScratchpad(")
               .replace("NotchSupport.routesScratchpad()", "NotchSupport.routesScratchpad(in: ReviewDefaults.current)")
           + declaration(notch, "    func showClipboard(")

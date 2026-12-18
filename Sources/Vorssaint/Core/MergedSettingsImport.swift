@@ -132,6 +132,35 @@ enum MergedSettingsImport {
         defaults.set(true, forKey: batteryAccessKey)
     }
 
+    /// Pages that only repeated others leave the island once: Tools, whose
+    /// every tile is on Controls now, and Camera, a page holding one button
+    /// that Controls also offers. Settings → Island brings either back.
+    static let trimmedPagesKey = "mergedIslandPagesTrimmed"
+
+    static func trimIslandPagesOnce(_ defaults: UserDefaults = .standard,
+                                    bundleID: String? = Bundle.main.bundleIdentifier) {
+        guard bundleID == mergedBundleID, !defaults.bool(forKey: trimmedPagesKey) else { return }
+        var hidden = (defaults.string(forKey: DefaultsKey.notchHiddenModules) ?? "")
+            .split(separator: ",").map(String.init)
+        for page in [NotchModule.tools, .camera] where !hidden.contains(page.rawValue) {
+            hidden.append(page.rawValue)
+        }
+        defaults.set(hidden.joined(separator: ","), forKey: DefaultsKey.notchHiddenModules)
+        defaults.set(true, forKey: trimmedPagesKey)
+    }
+
+    /// On a Mac that draws Apple's Liquid Glass, the app and the island use
+    /// it, once; Settings → General turns either off again.
+    static let appleGlassKey = "mergedAppleLiquidGlassOn"
+
+    static func useAppleGlassOnce(_ defaults: UserDefaults = .standard, available: Bool,
+                                  bundleID: String? = Bundle.main.bundleIdentifier) {
+        guard bundleID == mergedBundleID, available, !defaults.bool(forKey: appleGlassKey) else { return }
+        defaults.set(true, forKey: DefaultsKey.liquidGlassEnabled)
+        defaults.set(true, forKey: DefaultsKey.notchLiquidGlassEnabled)
+        defaults.set(true, forKey: appleGlassKey)
+    }
+
     /// Runs before `Defaults.register()`, so the migrations there see the
     /// copied values the way the standalone app saved them.
     static func runOnce(_ defaults: UserDefaults = .standard,

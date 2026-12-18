@@ -113,7 +113,7 @@ struct NotchControlsView: View {
         case .speedTest:
             NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.showMetric(.network) }
         case .panel:
-            NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.openAppPanel() }
+            NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.openEverything() }
         case .mixer:
             NotchActionTile(symbol: item.symbol, title: item.title(l10n)) { service.select(.mixer) }
         case .commandBar:
@@ -295,7 +295,7 @@ struct NotchLevelRow<Level: View>: View {
     }
 }
 
-private struct NotchBrightnessControls: View {
+struct NotchBrightnessControls: View {
     @ObservedObject private var service = BrightnessService.shared
     @ObservedObject private var l10n = L10n.shared
     private var displays: [BrightnessDisplay] { service.displays.filter { $0.isActive && $0.method != nil } }
@@ -351,7 +351,7 @@ private struct NotchBrightnessControls: View {
 
 /// The keyboard light as a level beside volume and brightness. It has no
 /// device to choose, so it ends on the slider.
-private struct NotchKeyboardLightControls: View {
+struct NotchKeyboardLightControls: View {
     @ObservedObject private var service = BrightnessService.shared
     @ObservedObject private var l10n = L10n.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

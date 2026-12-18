@@ -103,8 +103,9 @@ struct GeneralSettings: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-#if compiler(>=6.2)
-            if #available(macOS 26.0, *) {
+            // Built with an older SDK, macOS 26 still draws Apple's glass at
+            // run time (`SystemGlass`), so the choice shows there too.
+            if SystemGlass.isAvailable {
                 Divider()
                 SettingsRow(symbol: "sparkles", title: appearanceStrings.liquidGlass,
                             caption: text.liquidGlassCaption) { EmptyView() }
@@ -118,7 +119,6 @@ struct GeneralSettings: View {
                 .toggleStyle(TrailingSwitchToggleStyle())
                 .padding(.leading, settingsRowTextInset)
             }
-#endif
         }
     }
 
