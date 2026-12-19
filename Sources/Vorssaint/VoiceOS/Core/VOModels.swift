@@ -6,9 +6,24 @@ import Foundation
 // MARK: - AI providers
 
 enum VOProviderID: String, CaseIterable, Codable, Identifiable {
-    case ollama, claude, chatgpt, gemini
+    case ollama, claude, chatgpt, gemini, openrouter, groq, mistral
 
     var isLocal: Bool { self == .ollama }
+
+    /// Claude, ChatGPT and Gemini also answer through their official apps,
+    /// signed in with the person's plan. OpenRouter, Groq and Mistral take
+    /// API keys only.
+    var supportsSubscription: Bool { self == .claude || self == .chatgpt || self == .gemini }
+
+    /// Where the providers that speak OpenAI's chat completions answer.
+    var chatBase: URL? {
+        switch self {
+        case .openrouter: return URL(string: "https://openrouter.ai/api/v1")
+        case .groq: return URL(string: "https://api.groq.com/openai/v1")
+        case .mistral: return URL(string: "https://api.mistral.ai/v1")
+        default: return nil
+        }
+    }
 
     var id: String { rawValue }
 
@@ -18,6 +33,9 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "Claude"
         case .chatgpt: return "ChatGPT"
         case .gemini: return "Gemini"
+        case .openrouter: return "OpenRouter"
+        case .groq: return "Groq"
+        case .mistral: return "Mistral"
         }
     }
 
@@ -27,6 +45,9 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "Anthropic"
         case .chatgpt: return "OpenAI"
         case .gemini: return "Google"
+        case .openrouter: return "Hundreds of models, one key"
+        case .groq: return "Fast open models"
+        case .mistral: return "Mistral AI"
         }
     }
 
@@ -37,6 +58,7 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "claude"
         case .chatgpt: return "codex"
         case .gemini: return "gemini"
+        case .openrouter, .groq, .mistral: return ""
         }
     }
 
@@ -46,6 +68,7 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "Claude Code"
         case .chatgpt: return "Codex CLI"
         case .gemini: return "Gemini CLI"
+        case .openrouter, .groq, .mistral: return ""
         }
     }
 
@@ -55,6 +78,7 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "Claude Pro / Max"
         case .chatgpt: return "ChatGPT Plus / Pro"
         case .gemini: return "Google account / AI Pro"
+        case .openrouter, .groq, .mistral: return "pay-as-you-go API"
         }
     }
 
@@ -65,6 +89,7 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "claude auth login"
         case .chatgpt: return "codex login"
         case .gemini: return "gemini"
+        case .openrouter, .groq, .mistral: return ""
         }
     }
 
@@ -74,6 +99,7 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "curl -fsSL https://claude.ai/install.sh | bash"
         case .chatgpt: return "npm install -g @openai/codex"
         case .gemini: return "brew install gemini-cli"
+        case .openrouter, .groq, .mistral: return ""
         }
     }
 
@@ -83,6 +109,9 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return "sk-ant-..."
         case .chatgpt: return "sk-..."
         case .gemini: return "AIza..."
+        case .openrouter: return "sk-or-v1-..."
+        case .groq: return "gsk_..."
+        case .mistral: return "Mistral API key"
         }
     }
 
@@ -92,6 +121,9 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .claude: return URL(string: "https://console.anthropic.com/settings/keys")!
         case .chatgpt: return URL(string: "https://platform.openai.com/api-keys")!
         case .gemini: return URL(string: "https://aistudio.google.com/apikey")!
+        case .openrouter: return URL(string: "https://openrouter.ai/settings/keys")!
+        case .groq: return URL(string: "https://console.groq.com/keys")!
+        case .mistral: return URL(string: "https://console.mistral.ai/api-keys")!
         }
     }
 
@@ -109,6 +141,7 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
             return [VOModelOption("", "Default"), VOModelOption("gemini-2.5-flash", "Gemini 2.5 Flash · fast"),
                     VOModelOption("gemini-3-flash-preview", "Gemini 3 Flash"), VOModelOption("gemini-3.5-flash", "Gemini 3.5 Flash"),
                     VOModelOption("gemini-2.5-pro", "Gemini 2.5 Pro"), VOModelOption("gemini-3.1-pro-preview", "Gemini 3.1 Pro")]
+        case .openrouter, .groq, .mistral: return []
         }
     }
 
@@ -123,6 +156,18 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
         case .gemini:
             return [VOModelOption("gemini-2.5-flash", "Gemini 2.5 Flash"), VOModelOption("gemini-3-flash-preview", "Gemini 3 Flash"),
                     VOModelOption("gemini-2.5-pro", "Gemini 2.5 Pro")]
+        // The menus add every model the key can use once the provider's
+        // list has loaded; these are the start.
+        case .openrouter:
+            return [VOModelOption("openrouter/auto", "Auto · OpenRouter picks"), VOModelOption("openai/gpt-5-mini", "OpenAI: GPT-5 mini"),
+                    VOModelOption("google/gemini-2.5-flash", "Google: Gemini 2.5 Flash"),
+                    VOModelOption("anthropic/claude-haiku-4.5", "Anthropic: Claude Haiku 4.5")]
+        case .groq:
+            return [VOModelOption("llama-3.3-70b-versatile", "Llama 3.3 70B"), VOModelOption("openai/gpt-oss-120b", "GPT-OSS 120B"),
+                    VOModelOption("openai/gpt-oss-20b", "GPT-OSS 20B"), VOModelOption("llama-3.1-8b-instant", "Llama 3.1 8B · fastest")]
+        case .mistral:
+            return [VOModelOption("mistral-small-latest", "Mistral Small · sees images"), VOModelOption("mistral-medium-latest", "Mistral Medium"),
+                    VOModelOption("mistral-large-latest", "Mistral Large")]
         }
     }
 }
@@ -142,18 +187,10 @@ enum VOConnectionMode: String, Codable, CaseIterable, Identifiable {
 /// Which brain cleans up dictation. `.local` is rule-based cleanup only; `.ollama` is a local model.
 /// Neither leaves the Mac.
 enum VOPolishEngine: String, Codable, CaseIterable, Identifiable {
-    case local, ollama, claude, chatgpt, gemini
+    case local, ollama, claude, chatgpt, gemini, openrouter, groq, mistral
     var id: String { rawValue }
     var provider: VOProviderID? { VOProviderID(rawValue: rawValue) }
-    var label: String {
-        switch self {
-        case .local: return "Basic (no AI)"
-        case .ollama: return "Local AI"
-        case .claude: return "Claude"
-        case .chatgpt: return "ChatGPT"
-        case .gemini: return "Gemini"
-        }
-    }
+    var label: String { provider?.displayName ?? "Basic (no AI)" }
 }
 
 // MARK: - Speech

@@ -105,7 +105,7 @@ final class VOSettings: ObservableObject {
         playSounds = d.object(forKey: Self.prefix + "playSounds") as? Bool ?? true
         dictionary = Self.load([VODictionaryEntry].self, "dictionary", d) ?? [
             VODictionaryEntry(spoken: "super base", written: "Supabase"),
-            VODictionaryEntry(spoken: "voice os", written: "VoiceOS"),
+            VODictionaryEntry(spoken: "notch wise", written: "Notchwise"),
         ]
         microphoneUID = d.string(forKey: Self.prefix + "microphoneUID") ?? ""
         showIdlePill = d.object(forKey: Self.prefix + "showIdlePill") as? Bool ?? false
@@ -163,7 +163,10 @@ final class VOSettings: ObservableObject {
     func isEnabled(_ cap: VOAssistantCapability) -> Bool { capabilities[cap.rawValue] ?? true }
     func setEnabled(_ cap: VOAssistantCapability, _ on: Bool) { capabilities[cap.rawValue] = on }
 
-    func mode(for p: VOProviderID) -> VOConnectionMode { VOConnectionMode(rawValue: connectionModes[p.rawValue] ?? "") ?? .subscription }
+    func mode(for p: VOProviderID) -> VOConnectionMode {
+        guard p.supportsSubscription else { return .apiKey }
+        return VOConnectionMode(rawValue: connectionModes[p.rawValue] ?? "") ?? .subscription
+    }
     func setMode(_ m: VOConnectionMode, for p: VOProviderID) { connectionModes[p.rawValue] = m.rawValue }
 
     func cliModel(for p: VOProviderID) -> String { cliModels[p.rawValue] ?? "" }

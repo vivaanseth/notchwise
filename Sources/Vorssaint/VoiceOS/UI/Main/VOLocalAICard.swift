@@ -14,18 +14,18 @@ struct VOLocalAICard: View {
 
     var body: some View {
         VOCard {
-            HStack(spacing: 14) {
-                VOProviderLogo(provider: .ollama, size: 44)
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                VOProviderLogo(provider: .ollama, size: 36)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text("Local AI").font(.system(size: 17, weight: .semibold))
-                        Text(lm.version.isEmpty ? "Ollama" : "Ollama \(lm.version)").font(.system(size: 13)).foregroundColor(VOTheme.tertiary)
-                        if settings.agentProvider == .ollama { badge("ASSISTANT", VOTheme.accent) }
-                        if settings.polishEngine == .ollama { badge("DICTATION", VOTheme.green) }
+                        Text("Local AI").font(.headline)
+                        Text(lm.version.isEmpty ? "Ollama" : "Ollama \(lm.version)").font(.callout).foregroundStyle(.secondary)
+                        if settings.agentProvider == .ollama { VOBadge("ASSISTANT") }
+                        if settings.polishEngine == .ollama { VOBadge("DICTATION", color: .green) }
                     }
                     HStack(spacing: 6) {
                         if status == .checking || starting { ProgressView().controlSize(.mini) } else { VOStatusDot(color: status.color) }
-                        Text(starting ? "Starting Ollama…" : status.label).font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                        Text(starting ? "Starting Ollama…" : status.label).font(.caption).foregroundColor(Color.secondary)
                     }
                 }
                 Spacer()
@@ -43,12 +43,12 @@ struct VOLocalAICard: View {
                             NSWorkspace.shared.open(URL(string: "https://ollama.com/download/mac")!)
                         }
                     }
-                    .buttonStyle(VOPrimaryButtonStyle())
+                    .buttonStyle(.borderedProminent)
                 }
             }
 
             Text("Runs free on this Mac's CPU — nothing you say leaves the computer. Notchwise uses it for everything it can, and only hands a request to a cloud AI when it truly needs one (set that up on the Assistant page).")
-                .font(.system(size: 13)).foregroundColor(VOTheme.secondary)
+                .font(.body).foregroundColor(Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 18) {
@@ -59,47 +59,47 @@ struct VOLocalAICard: View {
             if settings.localModel != settings.localDictationModel {
                 Label("Two different models both stay in memory. On an 8 GB Mac, using one for both is smoother.",
                       systemImage: "memorychip")
-                    .font(.system(size: 12)).foregroundColor(VOTheme.orange)
+                    .font(.caption).foregroundColor(Color.orange)
             }
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("Recommended for this Mac").font(.system(size: 12, weight: .semibold)).foregroundColor(VOTheme.tertiary)
+                Text("Recommended for this Mac").font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
                 ForEach(VOLocalModelCatalog.recommended) { m in
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
-                                Text(m.name).font(.system(size: 13.5, weight: .semibold, design: .monospaced))
-                                Text(m.size).font(.system(size: 11.5)).foregroundColor(VOTheme.tertiary)
+                                Text(m.name).font(.body.monospaced().weight(.semibold))
+                                Text(m.size).font(.caption).foregroundColor(VOStyle.tertiary)
                             }
-                            Text(m.note).font(.system(size: 12)).foregroundColor(VOTheme.secondary)
+                            Text(m.note).font(.caption).foregroundColor(Color.secondary)
                         }
                         Spacer()
                         if let p = lm.pulling[m.name] {
                             ProgressView(value: p).frame(width: 110)
-                            Text("\(Int(p * 100))%").font(.system(size: 12)).foregroundColor(VOTheme.secondary).frame(width: 36)
+                            Text("\(Int(p * 100))%").font(.caption).foregroundColor(Color.secondary).frame(width: 36)
                         } else if lm.has(m.name) {
                             if settings.localModel == m.name && settings.localDictationModel == m.name {
-                                Label("In use", systemImage: "checkmark.circle.fill").font(.system(size: 12.5)).foregroundColor(VOTheme.green)
+                                Label("In use", systemImage: "checkmark.circle.fill").font(.caption).foregroundColor(Color.green)
                             } else {
                                 Button("Use") {
                                     settings.localModel = m.name
                                     settings.localDictationModel = m.name
                                 }
-                                .buttonStyle(VOSecondaryButtonStyle())
+                                .buttonStyle(.bordered)
                             }
                         } else {
                             Button("Download") { lm.pull(m.name) }
-                                .buttonStyle(VOSecondaryButtonStyle())
+                                .buttonStyle(.bordered)
                                 .disabled(!VOLocalModels.isInstalled)
                         }
                     }
                     if let err = lm.pullErrors[m.name] {
-                        Text(err).font(.system(size: 11.5)).foregroundColor(VOTheme.orange)
+                        Text(err).font(.caption).foregroundColor(Color.orange)
                     }
                 }
             }
             .padding(14)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.03)))
+            .voInset()
 
             HStack(spacing: 10) {
                 Button {
@@ -110,22 +110,22 @@ struct VOLocalAICard: View {
                         Text(providers.testing.contains(.ollama) ? "Testing…" : "Test local model")
                     }
                 }
-                .buttonStyle(VOSecondaryButtonStyle())
+                .buttonStyle(.bordered)
                 .disabled(!lm.running || providers.testing.contains(.ollama))
                 Button("Use for Assistant") { settings.agentProvider = .ollama }
-                    .buttonStyle(VOSecondaryButtonStyle()).disabled(settings.agentProvider == .ollama)
+                    .buttonStyle(.bordered).disabled(settings.agentProvider == .ollama)
                 Button("Use for Dictation") { settings.polishEngine = .ollama }
-                    .buttonStyle(VOSecondaryButtonStyle()).disabled(settings.polishEngine == .ollama)
+                    .buttonStyle(.bordered).disabled(settings.polishEngine == .ollama)
                 Spacer()
                 let t = providers.totals(for: .ollama)
                 Text("\(providers.todayRequests(.ollama)) local requests today · \(t.requests) in 30 days")
-                    .font(.system(size: 12)).foregroundColor(VOTheme.tertiary)
+                    .font(.caption).foregroundColor(VOStyle.tertiary)
             }
             if let t = providers.tests[.ollama] {
                 HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: t.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundColor(t.ok ? VOTheme.green : VOTheme.orange)
+                    Image(systemName: t.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundColor(t.ok ? Color.green : Color.orange)
                     Text(t.ok ? "Local model answered in \(String(format: "%.1f", locale: .current, t.seconds))s" : t.message)
-                        .font(.system(size: 12.5)).foregroundColor(.white.opacity(0.85))
+                        .font(.caption).foregroundColor(.primary)
                 }
             }
         }
@@ -138,7 +138,7 @@ struct VOLocalAICard: View {
             options.append((selection.wrappedValue, "\(selection.wrappedValue) (not downloaded)"))
         }
         return VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundColor(VOTheme.tertiary)
+            Text(title).font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
             VODropdown(options: options, selection: selection, width: 250) { _ in
                 providers.refreshStatus(.ollama)
                 lm.warmUp()
@@ -146,10 +146,6 @@ struct VOLocalAICard: View {
         }
     }
 
-    private func badge(_ t: String, _ c: Color) -> some View {
-        Text(t).font(.system(size: 8.5, weight: .bold)).kerning(0.5).foregroundColor(c)
-            .padding(.horizontal, 5).padding(.vertical, 2).background(Capsule().fill(c.opacity(0.15)))
-    }
 }
 
 /// Agent page: when (and how stingily) the cloud AI may be used.
@@ -161,9 +157,9 @@ struct VOEscalationSettings: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Use a bigger AI only when needed").font(.system(size: 14.5, weight: .semibold))
+                    Text("Use a bigger AI only when needed").font(.body.weight(.semibold))
                     Text("Questions about your screen, long or careful writing, big selections, or when the local model asks for help. Everything else stays on this Mac.")
-                        .font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                        .font(.caption).foregroundColor(Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
@@ -172,47 +168,40 @@ struct VOEscalationSettings: View {
             if settings.escalationEnabled {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Hand off to").font(.system(size: 12, weight: .semibold)).foregroundColor(VOTheme.tertiary)
+                        Text("Hand off to").font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
                         VODropdown(options: VOProviderID.allCases.filter { !$0.isLocal }.map { ($0, $0.displayName) },
                                    selection: $settings.escalationProvider, width: 150)
                     }
-                    if settings.escalationProvider == .claude {
+                    if settings.escalationProvider == .claude && settings.mode(for: .claude) == .subscription {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("Claude model").font(.system(size: 12, weight: .semibold)).foregroundColor(VOTheme.tertiary)
+                            Text("Claude model").font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
                             VODropdown(options: [("haiku", "Haiku · cheapest"), ("sonnet", "Sonnet · harder tasks")],
                                        selection: $settings.escalationModel, width: 190)
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Daily limit").font(.system(size: 12, weight: .semibold)).foregroundColor(VOTheme.tertiary)
-                        HStack(spacing: 8) {
-                            Button { settings.escalationDailyLimit = max(1, settings.escalationDailyLimit - 5) } label: {
-                                Image(systemName: "minus").frame(width: 26, height: 26)
-                            }
-                            .buttonStyle(.plain).background(RoundedRectangle(cornerRadius: 8).fill(VOTheme.field))
-                            Text("\(settings.escalationDailyLimit)").font(.system(size: 14, weight: .semibold)).frame(minWidth: 28)
-                            Button { settings.escalationDailyLimit = min(500, settings.escalationDailyLimit + 5) } label: {
-                                Image(systemName: "plus").frame(width: 26, height: 26)
-                            }
-                            .buttonStyle(.plain).background(RoundedRectangle(cornerRadius: 8).fill(VOTheme.field))
+                        Text("Daily limit").font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
+                        Stepper(value: $settings.escalationDailyLimit, in: 1...500, step: 5) {
+                            Text("\(settings.escalationDailyLimit)").font(.body.weight(.semibold).monospacedDigit()).frame(minWidth: 28)
                         }
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
                         let used = providers.todayRequests(settings.escalationProvider)
-                        Text("\(used) of \(settings.escalationDailyLimit) used today").font(.system(size: 12.5, weight: .medium))
+                        Text("\(used) of \(settings.escalationDailyLimit) used today").font(.caption.weight(.medium))
                         VOUsageBar(fraction: Double(used) / Double(max(1, settings.escalationDailyLimit)),
-                                 color: used >= settings.escalationDailyLimit ? VOTheme.orange : VOTheme.accent, height: 5)
+                                 color: used >= settings.escalationDailyLimit ? Color.orange : Color.accentColor, height: 5)
                             .frame(width: 140)
                     }
                 }
-                Text("Claude runs with extended thinking off and only ever sees the one request it's handed.")
-                    .font(.system(size: 12)).foregroundColor(VOTheme.tertiary)
+                Text(settings.escalationProvider == .claude
+                     ? "Claude runs with extended thinking off and only ever sees the one request it's handed."
+                     : "\(settings.escalationProvider.displayName) only ever sees the one request it's handed.")
+                    .font(.caption).foregroundColor(VOStyle.tertiary)
             }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
-        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(VOTheme.cardRaised))
-        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(VOTheme.border, lineWidth: 1))
+        .voInset()
     }
 }

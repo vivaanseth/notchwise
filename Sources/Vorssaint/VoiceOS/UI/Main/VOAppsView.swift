@@ -10,22 +10,23 @@ struct VOAppsView: View {
 
     var body: some View {
         VOPageScaffold(title: "Apps") {
-            VOCard {
-                VOCardHeader(symbol: "square.grid.2x2", title: "App Store", subtitle: "Connect apps to use with Assistant Mode") {
-                    Button {
-                        providers.refreshAll()
-                        providers.refreshUsage()
-                    } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                        .buttonStyle(VOSecondaryButtonStyle())
-                }
-                VOSegmentedPill(options: [(Tab.ai, "AI Models"), (Tab.mac, "Mac Apps")], selection: $tab, compact: true)
-            }
+            VOSegmentedPill(options: [(Tab.ai, "AI models"), (Tab.mac, "Mac apps")], selection: $tab)
+            Button {
+                providers.refreshAll()
+                providers.refreshUsage()
+            } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                .buttonStyle(.bordered)
+        } content: {
             if tab == .ai {
-                Text("Notchwise runs on a free local model first. Cloud AIs are only used for requests that need them, through their official apps signed in with your own account — so they count against the plan you already pay for, not an API bill.")
-                    .font(.system(size: 13)).foregroundColor(VOTheme.secondary)
-                ForEach(VOProviderID.allCases) { p in
-                    if p.isLocal { VOLocalAICard() } else { VOProviderCard(provider: p) }
-                }
+                Text("Notchwise runs on a free local model first and hands a request to a cloud AI only when it needs one. Claude, ChatGPT and Gemini can use the plan you already pay for through their official apps, and every cloud AI takes your own API keys — as many as you like.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VOLocalAICard()
+                VOSectionLabel(text: "With your plan or API keys")
+                ForEach(VOProviderID.allCases.filter(\.supportsSubscription)) { VOProviderCard(provider: $0) }
+                VOSectionLabel(text: "With API keys")
+                ForEach(VOProviderID.allCases.filter { !$0.isLocal && !$0.supportsSubscription }) { VOProviderCard(provider: $0) }
+                VOSectionLabel(text: "Free, in its own app")
                 VOFreebuffCard()
             } else {
                 VOMacAppsGrid()
@@ -47,33 +48,33 @@ struct VOFreebuffCard: View {
 
     var body: some View {
         VOCard {
-            HStack(spacing: 14) {
-                VOAppIconView(bundleID: VOFreebuff.bundleID, symbol: VOAssistantCapability.freebuff.symbol, size: 44)
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                VOAppIconView(bundleID: VOFreebuff.bundleID, symbol: VOAssistantCapability.freebuff.symbol, size: 36)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text("Freebuff").font(.system(size: 17, weight: .semibold))
-                        Text("Free, with ads").font(.system(size: 13)).foregroundColor(VOTheme.tertiary)
+                        Text("Freebuff").font(.headline)
+                        Text("Free, with ads").font(.callout).foregroundStyle(.secondary)
                     }
                     HStack(spacing: 6) {
-                        VOStatusDot(color: installed ? VOTheme.green : VOTheme.tertiary)
+                        VOStatusDot(color: installed ? .green : VOStyle.tertiary)
                         Text(installed ? "Freebuff for Mac is installed" : "Opens Freebuff's web chat")
-                            .font(.system(size: 12.5)).foregroundColor(VOTheme.secondary).lineLimit(1)
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer()
                 VOToggle(isOn: Binding(get: { settings.isEnabled(.freebuff) }, set: { settings.setEnabled(.freebuff, $0) }))
             }
             Text("Freebuff's free models may only be used inside Freebuff's own apps, where its ads pay for them, so Notchwise doesn't answer with them. It hands your question over instead: say \"ask Freebuff\" and the question, or tap Ask Freebuff under an answer, and Freebuff opens with the question copied, ready to paste.")
-                .font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Spacer()
                 if installed {
                     Button("Open Freebuff") { Task { _ = try? await VOFreebuff.handOff("") } }
-                        .buttonStyle(VOSecondaryButtonStyle())
+                        .buttonStyle(.bordered)
                 } else {
                     Button("Get Freebuff") { NSWorkspace.shared.open(VOFreebuff.home) }
-                        .buttonStyle(VOSecondaryButtonStyle())
+                        .buttonStyle(.bordered)
                 }
             }
         }
@@ -85,102 +86,93 @@ struct VOProviderCard: View {
     let provider: VOProviderID
     @ObservedObject private var settings = VOSettings.shared
     @ObservedObject private var providers = VOProviderManager.shared
-    @State private var apiKey = ""
-    @State private var keySaved = false
 
     private var status: VOProviderStatus { providers.status[provider] ?? .unknown }
     private var mode: VOConnectionMode { settings.mode(for: provider) }
 
     var body: some View {
         VOCard {
-            HStack(spacing: 14) {
-                VOProviderLogo(provider: provider, size: 44)
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 12) {
+                VOProviderLogo(provider: provider, size: 36)
+                VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(provider.displayName).font(.system(size: 17, weight: .semibold))
-                        Text(provider.company).font(.system(size: 13)).foregroundColor(VOTheme.tertiary)
-                        if settings.agentProvider == provider { badge("ASSISTANT", VOTheme.accent) }
-                        if settings.polishEngine.provider == provider { badge("DICTATION", VOTheme.green) }
+                        Text(provider.displayName).font(.headline)
+                        Text(provider.company).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        if settings.agentProvider == provider { VOBadge("ASSISTANT") }
+                        if settings.polishEngine.provider == provider { VOBadge("DICTATION", color: .green) }
                     }
                     HStack(spacing: 6) {
                         if status == .checking { ProgressView().controlSize(.mini) } else { VOStatusDot(color: status.color) }
-                        Text(status.label).font(.system(size: 12.5)).foregroundColor(VOTheme.secondary).lineLimit(1)
+                        Text(status.label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
                 Spacer()
-                VOSegmentedPill(options: VOConnectionMode.allCases.map { ($0, $0.label) },
-                              selection: Binding(get: { mode }, set: { settings.setMode($0, for: provider); providers.refreshStatus(provider) }),
-                              compact: true)
+                if provider.supportsSubscription {
+                    VOSegmentedPill(options: VOConnectionMode.allCases.map { ($0, $0.label) },
+                                    selection: Binding(get: { mode }, set: {
+                                        settings.setMode($0, for: provider)
+                                        providers.refreshStatus(provider)
+                                    }))
+                }
             }
 
-            if mode == .subscription { subscriptionSection } else { apiSection }
+            if mode == .subscription { subscriptionSection } else { VOAPIKeyList(provider: provider) }
 
-            HStack(spacing: 12) {
-                Text("Model").font(.system(size: 13.5))
-                VODropdown(options: modelOptions,
+            HStack(spacing: 10) {
+                Text("Model")
+                VODropdown(options: providers.modelOptions(for: provider).map { ($0.id, $0.label) },
                            selection: Binding(get: { providers.model(for: provider) },
                                               set: { mode == .subscription ? settings.setCliModel($0, for: provider) : settings.setApiModel($0, for: provider) }),
-                           width: 260)
+                           width: 280)
                 Spacer()
                 Button("Use for Assistant") { settings.agentProvider = provider }
-                    .buttonStyle(VOSecondaryButtonStyle()).disabled(settings.agentProvider == provider)
+                    .disabled(settings.agentProvider == provider)
                 Button("Use for Dictation") { settings.polishEngine = VOPolishEngine(rawValue: provider.rawValue) ?? .local }
-                    .buttonStyle(VOSecondaryButtonStyle()).disabled(settings.polishEngine.provider == provider)
+                    .disabled(settings.polishEngine.provider == provider)
             }
+            .buttonStyle(.bordered)
 
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Plan usage").font(.system(size: 12, weight: .semibold)).foregroundColor(VOTheme.tertiary)
+                    Text(provider.supportsSubscription ? "Plan usage" : "Spending").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     VOPlanUsageView(usage: providers.planUsage[provider])
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Used by Notchwise").font(.system(size: 12, weight: .semibold)).foregroundColor(VOTheme.tertiary)
+                    Text("Used by Notchwise").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     let t = providers.totals(for: provider)
                     Text("\(providers.todayRequests(provider)) requests today · \(t.requests) in 30 days")
-                        .font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                        .font(.caption).foregroundStyle(.secondary)
                     if t.requests > 0 {
-                        Text(String(format: "Avg. %.1fs per answer", locale: .current, t.seconds / Double(t.requests))).font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                        Text(String(format: "Avg. %.1fs per answer", locale: .current, t.seconds / Double(t.requests)))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(14)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.03)))
+            .padding(12)
+            .voInset()
         }
-        .onAppear { keySaved = !(VOKeychain.get("api-\(provider.rawValue)") ?? "").isEmpty }
-    }
-
-    private var modelOptions: [(String, String)] {
-        var opts = (mode == .subscription ? provider.cliModels : provider.apiModels).map { ($0.id, $0.label) }
-        let current = providers.model(for: provider)
-        if !opts.contains(where: { $0.0 == current }) { opts.append((current, current)) }
-        return opts
-    }
-
-    private func badge(_ t: String, _ c: Color) -> some View {
-        Text(t).font(.system(size: 8.5, weight: .bold)).kerning(0.5).foregroundColor(c)
-            .padding(.horizontal, 5).padding(.vertical, 2).background(Capsule().fill(c.opacity(0.15)))
+        .onAppear { if mode == .apiKey { providers.loadModels(provider) } }
     }
 
     private var subscriptionSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Image(systemName: "terminal").foregroundColor(VOTheme.secondary).font(.system(size: 12))
+                Image(systemName: "terminal").foregroundStyle(.secondary).font(.caption)
                 if let path = VOCLIRunner.resolve(provider.cliName) {
-                    Text("Uses your \(provider.planName) through \(provider.cliDisplayName)")
-                        .font(.system(size: 13)).foregroundColor(.white.opacity(0.85))
-                    Text((path as NSString).abbreviatingWithTildeInPath).font(.system(size: 11.5, design: .monospaced)).foregroundColor(VOTheme.tertiary)
+                    Text("Uses your \(provider.planName) through \(provider.cliDisplayName)").font(.callout)
+                    Text((path as NSString).abbreviatingWithTildeInPath).font(.caption.monospaced()).foregroundStyle(.tertiary)
                 } else {
-                    Text("\(provider.cliDisplayName) isn't installed.").font(.system(size: 13)).foregroundColor(VOTheme.orange)
-                    Text(provider.installCommand).font(.system(size: 11.5, design: .monospaced)).foregroundColor(VOTheme.secondary).textSelection(.enabled)
+                    Text("\(provider.cliDisplayName) isn't installed.").font(.callout).foregroundStyle(.orange)
+                    Text(provider.installCommand).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
                 }
             }
             HStack(spacing: 10) {
                 Button(status.isReady ? "Switch account" : (VOCLIRunner.resolve(provider.cliName) == nil ? "Install & sign in" : "Sign in")) {
                     providers.signIn(provider)
                 }
-                .buttonStyle(VOPrimaryButtonStyle())
+                .buttonStyle(.borderedProminent)
                 Button {
                     providers.test(provider)
                 } label: {
@@ -189,67 +181,193 @@ struct VOProviderCard: View {
                         Text(providers.testing.contains(provider) ? "Testing…" : "Test connection")
                     }
                 }
-                .buttonStyle(VOSecondaryButtonStyle())
+                .buttonStyle(.bordered)
                 .disabled(providers.testing.contains(provider))
-                Button("Re-check") { providers.refreshStatus(provider) }.buttonStyle(VOSecondaryButtonStyle())
+                Button("Re-check") { providers.refreshStatus(provider) }.buttonStyle(.bordered)
             }
-            testResult
+            VOTestResultLine(result: providers.tests[provider])
             if provider == .claude {
-                HStack(spacing: 14) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Keep Claude ready for instant replies").font(.system(size: 13.5))
-                        Text("Holds one pre-started Claude process (about 350 MB) so answers begin in under a second.")
-                            .font(.system(size: 12)).foregroundColor(VOTheme.tertiary)
-                    }
-                    Spacer()
-                    VOToggle(isOn: $settings.keepClaudeWarm)
-                }
-                .padding(.top, 4)
+                VOToggleRow(title: "Keep Claude ready for instant replies",
+                            caption: "Holds one pre-started Claude process (about 350 MB) so answers begin in under a second.",
+                            isOn: $settings.keepClaudeWarm)
+                    .padding(.top, 2)
             }
         }
     }
+}
 
-    private var apiSection: some View {
+/// A provider's API keys, in the order requests try them, and the field
+/// that adds another.
+struct VOAPIKeyList: View {
+    let provider: VOProviderID
+    @ObservedObject private var keys = VOAPIKeys.shared
+    @ObservedObject private var providers = VOProviderManager.shared
+    @State private var newName = ""
+    @State private var newKey = ""
+    @State private var addError: String?
+    @State private var removing: VOAPIKey?
+
+    var body: some View {
+        let list = keys.list(provider)
         VStack(alignment: .leading, spacing: 12) {
-            Text("Pay-as-you-go with your own API key. The key is stored in your macOS Keychain.")
-                .font(.system(size: 13)).foregroundColor(VOTheme.secondary)
+            Text("Pay-as-you-go with your own keys, kept in this Mac's keychain. With more than one, Notchwise moves on to the next key when one is refused, out of credit or rate-limited.")
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !list.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, key in
+                        VOAPIKeyRow(provider: provider, key: key, position: i, count: list.count,
+                                    inUse: keys.lastUsed[provider] == key.account) { removing = key }
+                        if i < list.count - 1 { Divider().padding(.leading, 34) }
+                    }
+                }
+                .padding(.vertical, 4)
+                .voInset()
+            }
+
+            HStack(spacing: 8) {
+                VOTextField(placeholder: "Name (optional)", text: $newName).frame(width: 150)
+                VOTextField(placeholder: list.isEmpty ? "Paste a key — \(provider.apiKeyPlaceholder)" : "Paste another key",
+                            text: $newKey, secure: true)
+                    .onSubmit(add)
+                Button(list.isEmpty ? "Add key" : "Add another", action: add)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(newKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            if let addError {
+                Text(addError).font(.caption).foregroundStyle(.orange)
+            }
             HStack(spacing: 10) {
-                VODarkField(placeholder: keySaved ? "•••••••••••• saved" : provider.apiKeyPlaceholder, text: $apiKey, secure: true)
-                Button("Save") {
-                    VOKeychain.set(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), for: "api-\(provider.rawValue)")
-                    keySaved = !apiKey.isEmpty
-                    apiKey = ""
+                Button { NSWorkspace.shared.open(provider.apiKeyHelpURL) } label: {
+                    Label("Get a key", systemImage: "arrow.up.right.square")
+                }
+                Button {
+                    providers.test(provider)
+                } label: {
+                    HStack(spacing: 6) {
+                        if providers.testing.contains(provider) { ProgressView().controlSize(.small) }
+                        Text(providers.testing.contains(provider) ? "Testing…" : list.count > 1 ? "Test in order" : "Test connection")
+                    }
+                }
+                .disabled(list.isEmpty || providers.testing.contains(provider))
+            }
+            .buttonStyle(.bordered)
+            VOTestResultLine(result: providers.tests[provider])
+        }
+        .alert("Remove “\(removing?.name ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Remove", role: .destructive) {
+                if let key = removing {
+                    keys.remove(key.account, from: provider)
                     providers.refreshStatus(provider)
                 }
-                .buttonStyle(VOPrimaryButtonStyle())
-                .disabled(apiKey.isEmpty)
-                if keySaved {
-                    Button("Remove") {
-                        VOKeychain.set("", for: "api-\(provider.rawValue)")
-                        keySaved = false
-                        providers.refreshStatus(provider)
-                    }
-                    .buttonStyle(VOSecondaryButtonStyle())
-                }
+                removing = nil
             }
-            HStack(spacing: 10) {
-                Button("Get a key") { NSWorkspace.shared.open(provider.apiKeyHelpURL) }.buttonStyle(VOSecondaryButtonStyle())
-                Button("Test connection") { providers.test(provider) }.buttonStyle(VOSecondaryButtonStyle())
-                    .disabled(!keySaved || providers.testing.contains(provider))
-            }
-            testResult
+            Button("Cancel", role: .cancel) { removing = nil }
+        } message: {
+            Text("The key is deleted from this Mac's keychain. It still works at \(provider.displayName) until you revoke it there.")
         }
     }
 
-    @ViewBuilder private var testResult: some View {
-        if let t = providers.tests[provider] {
-            HStack(alignment: .top, spacing: 8) {
-                Image(systemName: t.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundColor(t.ok ? VOTheme.green : VOTheme.orange)
+    private func add() {
+        switch keys.add(newKey, name: newName, to: provider) {
+        case .added:
+            newKey = ""
+            newName = ""
+            addError = nil
+            providers.refreshStatus(provider)
+            providers.loadModels(provider, force: true)
+        case .empty: break
+        case .duplicate: addError = "That key is already saved."
+        case .keychainRefused: addError = "The keychain didn't accept the key. Try again, or check Keychain Access."
+        }
+    }
+}
+
+/// One saved key: its place in the order, its name, the end of the key, how
+/// it last fared, and its own test.
+struct VOAPIKeyRow: View {
+    let provider: VOProviderID
+    let key: VOAPIKey
+    let position: Int
+    let count: Int
+    let inUse: Bool
+    let onRemove: () -> Void
+    @ObservedObject private var keys = VOAPIKeys.shared
+    @ObservedObject private var providers = VOProviderManager.shared
+    @State private var name = ""
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Text("\(position + 1)")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                TextField("Name", text: $name)
+                    .textFieldStyle(.plain)
+                    .focused($editing)
+                    .onSubmit(commit)
+                    .frame(maxWidth: 180)
+                Text(key.hint).font(.caption.monospaced()).foregroundStyle(.tertiary)
+                if inUse && key.failure == nil { VOBadge("IN USE", color: .green) }
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    if let note = key.note(at: context.date) {
+                        Text(note).font(.caption).foregroundStyle(.orange).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 6)
+                Button {
+                    providers.testKey(provider, key.account)
+                } label: {
+                    if providers.testingKeys.contains(key.account) { ProgressView().controlSize(.small) } else { Text("Test") }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(providers.testingKeys.contains(key.account))
+                Group {
+                    Button { keys.move(key.account, by: -1, in: provider) } label: { Image(systemName: "chevron.up") }
+                        .disabled(position == 0)
+                        .help("Try this key earlier")
+                    Button { keys.move(key.account, by: 1, in: provider) } label: { Image(systemName: "chevron.down") }
+                        .disabled(position == count - 1)
+                        .help("Try this key later")
+                    Button(action: onRemove) { Image(systemName: "trash") }
+                        .help("Remove this key")
+                }
+                .buttonStyle(.borderless)
+            }
+            if let t = providers.keyTests[key.account] {
+                VOTestResultLine(result: t).padding(.leading, 28)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .onAppear { name = key.name }
+        .onChange(of: key.name) { _, new in if !editing { name = new } }
+        .onChange(of: editing) { _, now in if !now { commit() } }
+    }
+
+    private func commit() {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if n.isEmpty { name = key.name } else if n != key.name { keys.rename(key.account, to: n, in: provider) }
+    }
+}
+
+/// "Connected — answered in 0.8s", or what went wrong.
+struct VOTestResultLine: View {
+    let result: VOTestResult?
+
+    var body: some View {
+        if let t = result {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: t.ok ? "checkmark.circle.fill" : "xmark.octagon.fill").foregroundStyle(t.ok ? .green : .orange)
                 Text(t.ok ? "Connected — answered in \(String(format: "%.1f", locale: .current, t.seconds))s" : t.message)
-                    .font(.system(size: 12.5)).foregroundColor(.white.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
+            .font(.caption)
         }
     }
 }
@@ -283,25 +401,24 @@ struct VOMacAppsGrid: View {
                 grid(available)
             }
             Text("Assistant Mode asks before anything is sent, booked or changed. macOS will ask you once per app to allow Notchwise to control it.")
-                .font(.system(size: 12.5)).foregroundColor(VOTheme.tertiary)
+                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private func grid(_ items: [(name: String, desc: String, bundle: String?, cap: VOAssistantCapability)]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             ForEach(items, id: \.name) { a in
                 HStack(spacing: 12) {
-                    VOAppIconView(bundleID: a.bundle, symbol: a.cap.symbol, size: 34)
+                    VOAppIconView(bundleID: a.bundle, symbol: a.cap.symbol, size: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(a.name).font(.system(size: 14.5, weight: .semibold))
-                        Text(a.desc).font(.system(size: 12)).foregroundColor(VOTheme.secondary).lineLimit(1)
+                        Text(a.name).font(.body.weight(.semibold))
+                        Text(a.desc).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                     VOToggle(isOn: Binding(get: { settings.isEnabled(a.cap) }, set: { settings.setEnabled(a.cap, $0) }))
                 }
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(VOTheme.card))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(VOTheme.border, lineWidth: 1))
+                .padding(12)
+                .voCardBackground(radius: 14)
             }
         }
     }

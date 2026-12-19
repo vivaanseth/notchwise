@@ -682,7 +682,7 @@ final class VOAssistantController: ObservableObject {
         add(.reminders, #"{"type":"create_reminder","title":"…","due":"2026-10-26T17:00:00"}  — set a reminder (due optional)"#)
         add(.notes, #"{"type":"create_note","title":"…","body":"…"}  — save a note in Apple Notes"#)
         add(.webSearch, #"{"type":"web_search","query":"…"}  — open a web search in the browser"#)
-        add(.openApps, #"{"type":"open_page","name":"MrBeast","site":"YouTube","kind":"video (optional)"}  — open someone's or something's own page: a channel, profile, subreddit or official site. VoiceOS finds the exact page. site may be empty for an official website; kind "video" opens the top video instead"#)
+        add(.openApps, #"{"type":"open_page","name":"MrBeast","site":"YouTube","kind":"video (optional)"}  — open someone's or something's own page: a channel, profile, subreddit or official site. Notchwise finds the exact page. site may be empty for an official website; kind "video" opens the top video instead"#)
         add(.openApps, #"{"type":"open_url","url":"https://…"}  — open a website whose exact address you know"#)
         add(.openApps, #"{"type":"open_app","name":"App Name"}  — open a Mac app"#)
         add(.findFiles, #"{"type":"find_files","query":"filename or keywords"}  — find files with Spotlight"#)

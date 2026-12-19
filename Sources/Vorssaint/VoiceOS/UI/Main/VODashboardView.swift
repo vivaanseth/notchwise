@@ -17,18 +17,17 @@ struct VODashboardView: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(spacing: 14) {
-                    VOOrb(size: 38)
-                    Text(greeting).font(.system(size: 26, weight: .bold)).foregroundColor(.white)
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 10) {
+                    NotchwiseIcon(size: 32)
+                    Text(greeting).font(.title2.bold()).foregroundColor(.primary)
                     Spacer()
                     Button { settings.onboardingDone = false } label: {
                         Label("Quick guide", systemImage: "book.closed")
                     }
-                    .buttonStyle(VOSecondaryButtonStyle())
+                    .buttonStyle(.bordered)
                     VOProfileButton()
                 }
-                .padding(.bottom, 4)
 
                 if !perms.essentialsGranted { setupBanner }
 
@@ -54,17 +53,14 @@ struct VODashboardView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
                 VOSectionLabel(text: "AI connections")
-                HStack(spacing: 14) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12)], spacing: 12) {
                     ForEach(VOProviderID.allCases) { p in providerTile(p) }
                 }
             }
-            .padding(.horizontal, 40)
-            .padding(.top, 30)
-            .padding(.bottom, 48)
-            .frame(maxWidth: 1000)
+            .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+            .padding(22)
         }
-        .scrollIndicators(.never)
     }
 
     static func duration(_ minutes: Double) -> String {
@@ -75,17 +71,16 @@ struct VODashboardView: View {
 
     private var setupBanner: some View {
         HStack(spacing: 14) {
-            Image(systemName: "hand.raised.fill").foregroundColor(VOTheme.orange).font(.system(size: 18))
+            Image(systemName: "hand.raised.fill").foregroundColor(Color.orange).font(.headline)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Finish setting up Notchwise").font(.system(size: 15, weight: .semibold))
-                Text(missingText).font(.system(size: 13)).foregroundColor(VOTheme.secondary)
+                Text("Finish setting up Notchwise").font(.body.weight(.semibold))
+                Text(missingText).font(.body).foregroundColor(Color.secondary)
             }
             Spacer()
-            Button("Continue setup") { settings.onboardingDone = false }.buttonStyle(VOPrimaryButtonStyle())
+            Button("Continue setup") { settings.onboardingDone = false }.buttonStyle(.borderedProminent)
         }
-        .padding(18)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(VOTheme.orange.opacity(0.09)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(VOTheme.orange.opacity(0.28), lineWidth: 1))
+        .padding(16)
+        .background(Color.orange.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var missingText: String {
@@ -99,40 +94,39 @@ struct VODashboardView: View {
     private func modeCard(symbol: String, title: String, key: String, line: String, sub: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: symbol).font(.system(size: 15)).foregroundColor(.white.opacity(0.85))
-                Text(title).font(.system(size: 15.5, weight: .semibold))
+                VOIconTile(symbol: symbol)
+                Text(title).font(.headline)
             }
             HStack(spacing: 7) {
-                Text("Hold").foregroundColor(.white.opacity(0.85))
-                VOKeyCap(label: key, size: 13)
-                Text(line).foregroundColor(.white.opacity(0.85))
+                Text("Hold").foregroundColor(.primary)
+                VOKeyCap(label: key, size: 12, onPage: true)
+                Text(line).foregroundColor(.primary)
             }
-            .font(.system(size: 15))
-            Text(sub).font(.system(size: 13)).foregroundColor(VOTheme.secondary)
+            .font(.body)
+            Text(sub).font(.caption).foregroundColor(Color.secondary)
         }
-        .padding(20)
+        .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(VOTheme.card))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(VOTheme.border, lineWidth: 1))
+        .voCardBackground()
     }
 
     private var appsUsage: some View {
         let apps = history.appUsage(limit: 5)
         let maxCount = Double(apps.first?.count ?? 1)
         return VOCard {
-            Text("Apps Usage").font(.system(size: 15, weight: .semibold))
+            Text("Apps usage").font(.headline)
             if apps.isEmpty {
-                Text("Your most-used apps will show up here.").font(.system(size: 13)).foregroundColor(VOTheme.secondary)
+                Text("Your most-used apps will show up here.").font(.body).foregroundColor(Color.secondary)
             }
             ForEach(apps, id: \.app) { a in
                 VStack(spacing: 7) {
                     HStack(spacing: 10) {
                         VOAppIconView(bundleID: a.bundleID, symbol: "app", size: 20)
-                        Text(a.app).font(.system(size: 13.5))
+                        Text(a.app).font(.body)
                         Spacer()
-                        Text("\(a.count)").font(.system(size: 13.5, weight: .medium)).foregroundColor(VOTheme.secondary)
+                        Text("\(a.count)").font(.body.weight(.medium)).foregroundColor(Color.secondary)
                     }
-                    VOUsageBar(fraction: Double(a.count) / maxCount, color: .white.opacity(0.85), height: 4)
+                    VOUsageBar(fraction: Double(a.count) / maxCount, color: .primary.opacity(0.55), height: 4)
                 }
             }
         }
@@ -142,15 +136,15 @@ struct VODashboardView: View {
         let modes = history.modeUsage()
         let total = Double(max(1, modes.reduce(0) { $0 + $1.count }))
         return VOCard {
-            Text("Modes Usage").font(.system(size: 15, weight: .semibold))
+            Text("Modes usage").font(.headline)
             ForEach(modes, id: \.mode) { m in
                 VStack(spacing: 7) {
                     HStack {
-                        Text(m.mode.label).font(.system(size: 13.5))
+                        Text(m.mode.label).font(.body)
                         Spacer()
-                        Text("\(m.count)").font(.system(size: 13.5, weight: .medium)).foregroundColor(VOTheme.secondary)
+                        Text("\(m.count)").font(.body.weight(.medium)).foregroundColor(Color.secondary)
                     }
-                    VOUsageBar(fraction: Double(m.count) / total, color: m.mode == .agent ? VOTheme.accent : .white.opacity(0.85), height: 4)
+                    VOUsageBar(fraction: Double(m.count) / total, color: m.mode == .agent ? Color.accentColor : .primary.opacity(0.55), height: 4)
                 }
             }
         }
@@ -160,27 +154,22 @@ struct VODashboardView: View {
         let status = providers.status[p] ?? .unknown
         return Button { VOMainWindow.show(.apps) } label: {
             HStack(spacing: 12) {
-                VOProviderLogo(provider: p, size: 34)
+                VOProviderLogo(provider: p, size: 30)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
-                        Text(p.displayName).font(.system(size: 14.5, weight: .semibold)).foregroundColor(.white)
-                        if settings.agentProvider == p {
-                            Text("ASSISTANT").font(.system(size: 8.5, weight: .bold)).kerning(0.5).foregroundColor(VOTheme.accent)
-                                .padding(.horizontal, 5).padding(.vertical, 2)
-                                .background(Capsule().fill(VOTheme.accent.opacity(0.15)))
-                        }
+                        Text(p.displayName).font(.body.weight(.semibold)).foregroundColor(.primary)
+                        if settings.agentProvider == p { VOBadge("ASSISTANT") }
                     }
                     HStack(spacing: 6) {
                         VOStatusDot(color: status.color)
-                        Text(status.label).font(.system(size: 12)).foregroundColor(VOTheme.secondary).lineLimit(1)
+                        Text(status.label).font(.caption).foregroundColor(Color.secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(14)
+            .padding(12)
             .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(VOTheme.card))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(VOTheme.border, lineWidth: 1))
+            .voCardBackground(radius: 14)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

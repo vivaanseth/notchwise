@@ -3,6 +3,8 @@
 
 import SwiftUI
 
+/// The island's and the dictation bar's palette: they are always drawn dark.
+/// The Settings pages use the system's colors instead (VOStyle).
 enum VOTheme {
     static let content = Color(hex: 0x1A1A1C)
     static let card = Color(hex: 0x232326)

@@ -19,24 +19,24 @@ struct VOInsightsView: View {
 
             VOCard {
                 HStack {
-                    Text("Words per day").font(.system(size: 15, weight: .semibold))
+                    Text("Words per day").font(.headline)
                     Spacer()
-                    Text("Last 14 days").font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                    Text("Last 14 days").font(.caption).foregroundColor(Color.secondary)
                 }
                 Chart(history.wordsPerDay(last: 14), id: \.day) { d in
                     BarMark(x: .value("Day", d.day, unit: .day), y: .value("Words", d.words))
-                        .foregroundStyle(LinearGradient(colors: [Color(hex: 0x8DB8FF), VOTheme.accent], startPoint: .top, endPoint: .bottom))
+                        .foregroundStyle(Color.accentColor.gradient)
                         .cornerRadius(5)
                 }
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .day, count: 2)) { _ in
-                        AxisValueLabel(format: .dateTime.month(.abbreviated).day(), centered: true).foregroundStyle(VOTheme.secondary)
+                        AxisValueLabel(format: .dateTime.month(.abbreviated).day(), centered: true).foregroundStyle(Color.secondary)
                     }
                 }
                 .chartYAxis {
                     AxisMarks { _ in
-                        AxisGridLine().foregroundStyle(Color.white.opacity(0.06))
-                        AxisValueLabel().foregroundStyle(VOTheme.secondary)
+                        AxisGridLine().foregroundStyle(Color.primary.opacity(0.08))
+                        AxisValueLabel().foregroundStyle(Color.secondary)
                     }
                 }
                 .frame(height: 200)
@@ -44,34 +44,34 @@ struct VOInsightsView: View {
 
             HStack(alignment: .top, spacing: 16) {
                 VOCard {
-                    Text("When you talk").font(.system(size: 15, weight: .semibold))
+                    Text("When you talk").font(.headline)
                     let hours = history.hourHistogram()
                     Chart(Array(hours.enumerated()), id: \.offset) { h in
                         BarMark(x: .value("Hour", h.offset), y: .value("Sessions", h.element))
-                            .foregroundStyle(Color.white.opacity(0.75))
+                            .foregroundStyle(Color.accentColor.opacity(0.7))
                             .cornerRadius(2)
                     }
                     .chartXAxis {
                         AxisMarks(values: [0, 6, 12, 18, 23]) { v in
                             AxisValueLabel { if let i = v.as(Int.self) { Text(i == 0 ? "12a" : i < 12 ? "\(i)a" : i == 12 ? "12p" : "\(i - 12)p") } }
-                                .foregroundStyle(VOTheme.secondary)
+                                .foregroundStyle(Color.secondary)
                         }
                     }
                     .chartYAxis(.hidden)
                     .frame(height: 120)
                 }
                 VOCard {
-                    Text("Modes").font(.system(size: 15, weight: .semibold))
+                    Text("Modes").font(.headline)
                     let modes = history.modeUsage().filter { $0.count > 0 }
                     if modes.isEmpty {
-                        Text("No sessions yet.").font(.system(size: 13)).foregroundColor(VOTheme.secondary).frame(height: 120)
+                        Text("No sessions yet.").font(.body).foregroundColor(Color.secondary).frame(height: 120)
                     } else {
                         Chart(modes, id: \.mode) { m in
                             SectorMark(angle: .value("Count", m.count), innerRadius: .ratio(0.62), angularInset: 2)
                                 .foregroundStyle(by: .value("Mode", m.mode.label))
                                 .cornerRadius(4)
                         }
-                        .chartForegroundStyleScale(["Dictation Mode": Color.white.opacity(0.85), "Edit Mode": Color(hex: 0x8DB8FF), "Assistant Mode": VOTheme.accent])
+                        .chartForegroundStyleScale(["Dictation Mode": Color.primary.opacity(0.55), "Edit Mode": Color.accentColor.opacity(0.5), "Assistant Mode": Color.accentColor])
                         .chartLegend(position: .trailing)
                         .frame(height: 120)
                     }
@@ -86,10 +86,10 @@ struct VOInsightsView: View {
                 } label: {
                     Label(providers.loadingUsage ? "Refreshing…" : "Refresh plan limits", systemImage: "arrow.clockwise")
                 }
-                .buttonStyle(VOSecondaryButtonStyle())
+                .buttonStyle(.bordered)
                 .disabled(providers.loadingUsage)
             }
-            HStack(alignment: .top, spacing: 14) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 12, alignment: .top)], spacing: 12) {
                 ForEach(VOProviderID.allCases) { p in usageCard(p) }
             }
         }
@@ -99,13 +99,13 @@ struct VOInsightsView: View {
 
     private func usageCard(_ p: VOProviderID) -> some View {
         let t = providers.totals(for: p)
-        return VOCard(padding: 18) {
+        return VOCard {
             HStack(spacing: 10) {
                 VOProviderLogo(provider: p, size: 26)
-                Text(p.displayName).font(.system(size: 15, weight: .semibold))
+                Text(p.displayName).font(.headline)
             }
             VOPlanUsageView(usage: p.isLocal ? VOPlanUsage(note: "Free — runs on this Mac, no limits.") : providers.planUsage[p])
-            Divider().overlay(Color.white.opacity(0.06))
+            Divider()
             VStack(alignment: .leading, spacing: 6) {
                 usageRow("Requests (30d)", "\(t.requests)")
                 usageRow("Avg. response", t.requests > 0 ? String(format: "%.1fs", locale: .current, t.seconds / Double(t.requests)) : "—")
@@ -117,9 +117,9 @@ struct VOInsightsView: View {
 
     private func usageRow(_ k: String, _ v: String) -> some View {
         HStack {
-            Text(k).font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+            Text(k).font(.caption).foregroundColor(Color.secondary)
             Spacer()
-            Text(v).font(.system(size: 12.5, weight: .medium))
+            Text(v).font(.caption.weight(.medium))
         }
     }
 
@@ -138,18 +138,18 @@ struct VOPlanUsageView: View {
                 ForEach(usage.meters) { m in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
-                            Text(m.label).font(.system(size: 12.5))
+                            Text(m.label).font(.caption)
                             Spacer()
-                            Text("\(Int(m.usedPercent.rounded()))% used").font(.system(size: 12.5, weight: .medium))
-                                .foregroundColor(m.usedPercent > 85 ? VOTheme.orange : VOTheme.secondary)
+                            Text("\(Int(m.usedPercent.rounded()))% used").font(.caption.weight(.medium))
+                                .foregroundColor(m.usedPercent > 85 ? Color.orange : Color.secondary)
                         }
-                        VOUsageBar(fraction: m.usedPercent / 100, color: m.usedPercent > 85 ? VOTheme.orange : VOTheme.green, height: 5)
-                        if let r = m.resets { Text("Resets \(r)").font(.system(size: 11)).foregroundColor(VOTheme.tertiary) }
+                        VOUsageBar(fraction: m.usedPercent / 100, color: m.usedPercent > 85 ? Color.orange : Color.green, height: 5)
+                        if let r = m.resets { Text("Resets \(r)").font(.caption).foregroundColor(VOStyle.tertiary) }
                     }
                 }
             } else {
                 Text(usage?.note ?? "Plan limits not loaded yet.")
-                    .font(.system(size: 12.5)).foregroundColor(VOTheme.secondary)
+                    .font(.caption).foregroundColor(Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .lineLimit(3)
             }

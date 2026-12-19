@@ -242,7 +242,7 @@ struct VOAnthropicAPIBackend: VOAIBackend {
         req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let obj = try await VOHTTP.json(req)
+        let obj = try await VOHTTP.json(req, provider: "Claude")
         if let blocks = obj["content"] as? [[String: Any]] {
             return blocks.compactMap { $0["text"] as? String }.joined()
         }
@@ -268,7 +268,7 @@ struct VOOpenAIAPIBackend: VOAIBackend {
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let obj = try await VOHTTP.json(req)
+        let obj = try await VOHTTP.json(req, provider: "ChatGPT")
         if let choices = obj["choices"] as? [[String: Any]], let msg = choices.first?["message"] as? [String: Any],
            let text = msg["content"] as? String {
             return text
@@ -295,7 +295,7 @@ struct VOGeminiAPIBackend: VOAIBackend {
         req.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let obj = try await VOHTTP.json(req)
+        let obj = try await VOHTTP.json(req, provider: "Gemini")
         if let cands = obj["candidates"] as? [[String: Any]], let content = cands.first?["content"] as? [String: Any],
            let ps = content["parts"] as? [[String: Any]] {
             return ps.compactMap { $0["text"] as? String }.joined()
@@ -304,18 +304,123 @@ struct VOGeminiAPIBackend: VOAIBackend {
     }
 }
 
+/// OpenRouter, Groq and Mistral: each speaks OpenAI's chat completions at
+/// its own address.
+struct VOOpenAICompatibleBackend: VOAIBackend {
+    let provider: VOProviderID
+    let key: String
+
+    func send(_ request: VOAIRequest, onPartial: ((String) -> Void)?) async throws -> String {
+        guard let base = provider.chatBase else { throw VOError("\(provider.displayName) has no chat address.") }
+        var userContent: [[String: Any]] = [["type": "text", "text": request.prompt]]
+        for url in request.images {
+            guard let data = try? Data(contentsOf: url) else { continue }
+            let uri = "data:\(voImageMediaType(url));base64,\(data.base64EncodedString())"
+            // Mistral takes the image's address as a plain string.
+            userContent.append(["type": "image_url", "image_url": provider == .mistral ? uri as Any : ["url": uri] as Any])
+        }
+        let body: [String: Any] = ["model": request.model,
+                                   "messages": [["role": "system", "content": request.system],
+                                                ["role": "user", "content": userContent]]]
+        var req = Self.request(base.appendingPathComponent("chat/completions"), provider: provider, key: key)
+        req.httpMethod = "POST"
+        req.timeoutInterval = request.timeout
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let obj = try await VOHTTP.json(req, provider: provider.displayName)
+        if let choices = obj["choices"] as? [[String: Any]], let msg = choices.first?["message"] as? [String: Any] {
+            if let text = msg["content"] as? String { return text }
+            // Some models answer in parts.
+            if let parts = msg["content"] as? [[String: Any]] { return parts.compactMap { $0["text"] as? String }.joined() }
+        }
+        throw VOError(VOHTTP.errorMessage(obj, provider: provider.displayName))
+    }
+
+    /// The chat models the key can use, for the model menu.
+    static func models(_ provider: VOProviderID, key: String) async throws -> [VOModelOption] {
+        guard let base = provider.chatBase else { return [] }
+        var req = request(base.appendingPathComponent("models"), provider: provider, key: key)
+        req.timeoutInterval = 20
+        let obj = try await VOHTTP.json(req, provider: provider.displayName)
+        let skipped = ["whisper", "tts", "embed", "guard", "moderation", "ocr", "transcri", "orpheus", "playai", "voxtral"]
+        let rows = (obj["data"] as? [[String: Any]] ?? []).filter { m in
+            guard let id = m["id"] as? String, !skipped.contains(where: { id.lowercased().contains($0) }) else { return false }
+            if m["active"] as? Bool == false { return false }
+            if let caps = m["capabilities"] as? [String: Any], caps["completion_chat"] as? Bool == false { return false }
+            return true
+        }
+        var seen = Set<String>()
+        return rows.compactMap { m -> VOModelOption? in
+            guard let id = m["id"] as? String, seen.insert(id).inserted else { return nil }
+            let name = (m["name"] as? String).flatMap { $0.isEmpty || $0 == id ? nil : $0 }
+            return VOModelOption(id, name ?? id)
+        }
+        .sorted { $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending }
+    }
+
+    private static func request(_ url: URL, provider: VOProviderID, key: String) -> URLRequest {
+        var req = URLRequest(url: url)
+        req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        // OpenRouter's attribution: the app's name, nothing of the person's.
+        if provider == .openrouter { req.setValue("Notchwise", forHTTPHeaderField: "X-Title") }
+        return req
+    }
+}
+
+/// Sends with a provider's keys in turn. A key that is refused, out of
+/// credit or rate-limited hands the request to the next one; any other
+/// failure is the answer, since every key would meet it.
+struct VOKeyRotatingBackend: VOAIBackend {
+    let provider: VOProviderID
+    let keys: [(account: String, secret: String)]
+    let make: (String) -> VOAIBackend
+
+    func send(_ request: VOAIRequest, onPartial: ((String) -> Void)?) async throws -> String {
+        var last: Error = VOError("No \(provider.displayName) API key saved.")
+        for key in keys {
+            do {
+                let text = try await make(key.secret).send(request, onPartial: onPartial)
+                await MainActor.run { VOAPIKeys.shared.worked(key.account, provider) }
+                return text
+            } catch let error as VOHTTPError {
+                guard let failure = error.keyFailure else { throw error }
+                await MainActor.run { VOAPIKeys.shared.failed(key.account, provider, failure, retryAfter: error.retryAfter) }
+                last = error
+            }
+        }
+        guard keys.count > 1 else { throw last }
+        throw VOError("Every \(provider.displayName) key was turned away. The last one: \(last.localizedDescription)")
+    }
+}
+
 enum VOHTTP {
-    static func json(_ req: URLRequest) async throws -> [String: Any] {
-        let (data, _) = try await URLSession.shared.data(for: req)
-        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+    /// The answer's JSON. An error status throws a VOHTTPError carrying the
+    /// provider's own message, so a failing key can hand over to the next.
+    static func json(_ req: URLRequest, provider: String) async throws -> [String: Any] {
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let http = response as? HTTPURLResponse
+        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if let http, http.statusCode >= 400 {
+            let message = obj.flatMap { providerMessage($0, provider: provider) }
+                ?? "\(provider) answered with error \(http.statusCode)."
+            let retry = http.value(forHTTPHeaderField: "Retry-After").flatMap { TimeInterval($0.trimmingCharacters(in: .whitespaces)) }
+            throw VOHTTPError(status: http.statusCode, message: message, retryAfter: retry)
+        }
+        guard let obj else {
             throw VOError("Unexpected response: \(String(decoding: data.prefix(200), as: UTF8.self))")
         }
         return obj
     }
 
     static func errorMessage(_ obj: [String: Any], provider: String) -> String {
+        providerMessage(obj, provider: provider) ?? "\(provider) returned an unexpected response."
+    }
+
+    private static func providerMessage(_ obj: [String: Any], provider: String) -> String? {
         if let e = obj["error"] as? [String: Any], let m = e["message"] as? String { return "\(provider): \(m)" }
         if let m = obj["error"] as? String { return "\(provider): \(m)" }
-        return "\(provider) returned an unexpected response."
+        if let m = obj["message"] as? String { return "\(provider): \(m)" }
+        if let m = obj["detail"] as? String { return "\(provider): \(m)" }
+        return nil
     }
 }

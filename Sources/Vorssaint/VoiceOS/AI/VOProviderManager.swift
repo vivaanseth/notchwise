@@ -43,7 +43,7 @@ struct VOPlanUsage: Equatable {
 }
 
 /// Knows whether each AI is installed and signed in, runs requests through the right backend, and
-/// keeps track of usage — both plan limits (via CodexBar when present) and what VoiceOS itself sent.
+/// keeps track of usage — both plan limits (via CodexBar when present) and what Notchwise itself sent.
 @MainActor
 final class VOProviderManager: ObservableObject {
     static let shared = VOProviderManager()
@@ -54,6 +54,12 @@ final class VOProviderManager: ObservableObject {
     @Published var planUsage: [VOProviderID: VOPlanUsage] = [:]
     @Published var loadingUsage = false
     @Published var local: [String: LocalUsage] = [:]   // "provider|yyyy-MM-dd" → counters
+    /// Each key's own test, by keychain account.
+    @Published var keyTests: [String: VOTestResult] = [:]
+    @Published var testingKeys: Set<String> = []
+    /// The models a provider's list offered, once loaded.
+    @Published var liveModels: [VOProviderID: [VOModelOption]] = [:]
+    private var loadingModels: Set<VOProviderID> = []
 
     private let settings = VOSettings.shared
 
@@ -74,21 +80,30 @@ final class VOProviderManager: ObservableObject {
     func backend(for p: VOProviderID) throws -> VOAIBackend {
         if p == .ollama { return VOOllamaBackend() }
         if settings.mode(for: p) == .apiKey {
-            guard let key = VOKeychain.get("api-\(p.rawValue)"), !key.isEmpty else {
-                throw VOError("No \(p.displayName) API key saved. Add one in Apps → \(p.displayName), or switch to Subscription.")
+            let keys = VOAPIKeys.shared.candidates(for: p)
+            guard !keys.isEmpty else {
+                throw VOError("No \(p.displayName) API key saved. Add one in Apps → \(p.displayName)"
+                              + (p.supportsSubscription ? ", or switch to Subscription." : "."))
             }
-            switch p {
-            case .claude: return VOAnthropicAPIBackend(key: key)
-            case .chatgpt: return VOOpenAIAPIBackend(key: key)
-            case .gemini: return VOGeminiAPIBackend(key: key)
-            case .ollama: return VOOllamaBackend()
-            }
+            return VOKeyRotatingBackend(provider: p, keys: keys) { Self.apiBackend(p, key: $0) }
         }
         switch p {
         case .ollama: return VOOllamaBackend()
         case .claude: return VOClaudeCLIBackend(keepWarm: settings.keepClaudeWarm)
         case .chatgpt: return VOCodexCLIBackend()
         case .gemini: return VOGeminiCLIBackend()
+        case .openrouter, .groq, .mistral: throw VOError("\(p.displayName) works with API keys only.")
+        }
+    }
+
+    /// The backend that sends with one API key.
+    nonisolated static func apiBackend(_ p: VOProviderID, key: String) -> VOAIBackend {
+        switch p {
+        case .claude: return VOAnthropicAPIBackend(key: key)
+        case .chatgpt: return VOOpenAIAPIBackend(key: key)
+        case .gemini: return VOGeminiAPIBackend(key: key)
+        case .openrouter, .groq, .mistral: return VOOpenAICompatibleBackend(provider: p, key: key)
+        case .ollama: return VOOllamaBackend()
         }
     }
 
@@ -114,6 +129,7 @@ final class VOProviderManager: ObservableObject {
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             record(p, ok: false, input: system.count + prompt.count, output: 0, seconds: Date().timeIntervalSince(start))
+            if settings.mode(for: p) == .apiKey { refreshStatus(p) }
             let msg = error.localizedDescription.lowercased()
             if msg.contains("sign-in expired") || msg.contains("isn't signed in") || msg.contains("sign-in not finished") {
                 status[p] = .signedOut("Sign-in needed")
@@ -153,8 +169,17 @@ final class VOProviderManager: ObservableObject {
             return
         }
         if settings.mode(for: p) == .apiKey {
-            let has = !(VOKeychain.get("api-\(p.rawValue)") ?? "").isEmpty
-            status[p] = has ? .ready("API key saved") : .signedOut("No API key")
+            let keys = VOAPIKeys.shared.list(p)
+            let now = Date()
+            let resting = keys.filter { $0.isResting(at: now) }.count
+            if keys.isEmpty {
+                status[p] = .signedOut("No API key")
+            } else if resting == keys.count {
+                status[p] = .failed(keys.count == 1 ? "Key turned away" : "Every key turned away")
+            } else {
+                let saved = keys.count == 1 ? "API key saved" : "\(keys.count) API keys saved"
+                status[p] = .ready(resting > 0 ? "\(saved) · \(resting) resting" : saved)
+            }
             return
         }
         status[p] = .checking
@@ -165,10 +190,11 @@ final class VOProviderManager: ObservableObject {
     }
 
     nonisolated private static func probe(_ p: VOProviderID) async -> VOProviderStatus {
+        guard p.supportsSubscription else { return .unknown }
         guard let exe = VOCLIRunner.resolve(p.cliName) else { return .notInstalled }
         switch p {
-        case .ollama:
-            return .unknown // handled in refreshStatus via VOLocalModels
+        case .ollama, .openrouter, .groq, .mistral:
+            return .unknown // Ollama is checked through VOLocalModels; the rest take keys only
         case .claude:
             guard let r = try? await VOCLIRunner.run(exe, ["auth", "status"], timeout: 15) else { return .failed("Couldn't run claude") }
             guard let data = r.stdout.data(using: .utf8),
@@ -228,6 +254,57 @@ final class VOProviderManager: ObservableObject {
         }
     }
 
+    /// Tests one key on its own, outside the order requests use.
+    func testKey(_ p: VOProviderID, _ account: String) {
+        guard let secret = VOKeychain.get(account), !secret.isEmpty else { return }
+        testingKeys.insert(account)
+        let start = Date()
+        let req = VOAIRequest(system: "You are a connectivity check. Follow the instruction exactly.",
+                              prompt: "Reply with exactly the word: Connected", model: model(for: p), timeout: 60)
+        Task {
+            do {
+                let r = try await Self.apiBackend(p, key: secret).send(req, onPartial: nil)
+                VOAPIKeys.shared.worked(account, p)
+                keyTests[account] = VOTestResult(ok: true, message: r.prefix(60).description, seconds: Date().timeIntervalSince(start))
+            } catch {
+                if let e = error as? VOHTTPError, let failure = e.keyFailure {
+                    VOAPIKeys.shared.failed(account, p, failure, retryAfter: e.retryAfter)
+                }
+                keyTests[account] = VOTestResult(ok: false, message: error.localizedDescription, seconds: Date().timeIntervalSince(start))
+            }
+            testingKeys.remove(account)
+            refreshStatus(p)
+        }
+    }
+
+    /// Loads the models a provider offers its keys, once a session, for the
+    /// model menu. OpenRouter, Groq and Mistral only: they add models often.
+    func loadModels(_ p: VOProviderID, force: Bool = false) {
+        guard p.chatBase != nil, force || liveModels[p] == nil, !loadingModels.contains(p),
+              let key = VOAPIKeys.shared.candidates(for: p).first else { return }
+        loadingModels.insert(p)
+        Task {
+            if let models = try? await VOOpenAICompatibleBackend.models(p, key: key.secret), !models.isEmpty {
+                liveModels[p] = models
+            }
+            loadingModels.remove(p)
+        }
+    }
+
+    /// The model menu: the provider's own list once loaded, the starting
+    /// choices before that, and the chosen model whichever it is.
+    func modelOptions(for p: VOProviderID) -> [VOModelOption] {
+        let mode = settings.mode(for: p)
+        var opts = mode == .subscription ? p.cliModels : p.apiModels
+        if mode == .apiKey, let live = liveModels[p] {
+            let picks = Set(opts.map(\.id))
+            opts += live.filter { !picks.contains($0.id) }
+        }
+        let current = model(for: p)
+        if !opts.contains(where: { $0.id == current }) { opts.insert(VOModelOption(current, current), at: 0) }
+        return opts
+    }
+
     // MARK: - Sign in
 
     /// Opens VOTerminal with the provider's own login command (OAuth in the browser).
@@ -244,11 +321,15 @@ final class VOProviderManager: ObservableObject {
             }
             return
         }
+        guard p.supportsSubscription else {
+            NSWorkspace.shared.open(p.apiKeyHelpURL)
+            return
+        }
         let installed = VOCLIRunner.resolve(p.cliName) != nil
         let cmd = installed ? p.loginCommand : p.installCommand + " && " + p.loginCommand
         let note: String
         switch p {
-        case .ollama: note = ""
+        case .ollama, .openrouter, .groq, .mistral: note = ""
         case .claude: note = "Sign in with the Claude account that has your Pro or Max plan."
         case .chatgpt: note = "Choose \"Sign in with ChatGPT\" to use your ChatGPT plan."
         case .gemini: note = "Pick \"Login with Google\", finish in the browser, then type /quit."
@@ -260,17 +341,23 @@ final class VOProviderManager: ObservableObject {
 
     var codexbarPath: String? { VOCLIRunner.resolve("codexbar") }
 
+    /// Pay-as-you-go keys have no plan to meter.
+    nonisolated private static func keysOnlyUsage(_ p: VOProviderID) -> VOPlanUsage {
+        VOPlanUsage(note: "Pay-as-you-go — spending and limits are in your \(p.displayName) account.")
+    }
+
     func refreshUsage() {
         planUsage[.ollama] = VOPlanUsage(note: "Free — runs on this Mac, no limits.")
+        for p in VOProviderID.allCases where !p.isLocal && !p.supportsSubscription { planUsage[p] = Self.keysOnlyUsage(p) }
         guard let exe = codexbarPath else {
-            for p in VOProviderID.allCases where !p.isLocal { planUsage[p] = VOPlanUsage(note: "Install CodexBar to see plan limits: brew install codexbar") }
+            for p in VOProviderID.allCases where p.supportsSubscription { planUsage[p] = VOPlanUsage(note: "Install CodexBar to see plan limits: brew install codexbar") }
             return
         }
         loadingUsage = true
         Task.detached(priority: .utility) {
             var results: [VOProviderID: VOPlanUsage] = [:]
             await withTaskGroup(of: (VOProviderID, VOPlanUsage).self) { group in
-                for p in VOProviderID.allCases where !p.isLocal {
+                for p in VOProviderID.allCases where p.supportsSubscription {
                     group.addTask {
                         let name = p == .chatgpt ? "codex" : p.rawValue
                         let r = try? await VOCLIRunner.run(exe, ["usage", "--format", "json", "--provider", name, "--no-color"], timeout: 40)
@@ -280,6 +367,7 @@ final class VOProviderManager: ObservableObject {
                 for await (p, u) in group { results[p] = u }
             }
             results[.ollama] = VOPlanUsage(note: "Free — runs on this Mac, no limits.")
+            for p in VOProviderID.allCases where !p.isLocal && !p.supportsSubscription { results[p] = Self.keysOnlyUsage(p) }
             let snapshot = results
             await MainActor.run {
                 self.planUsage = snapshot
@@ -380,7 +468,7 @@ final class VOProviderManager: ObservableObject {
 /// Opens VOTerminal.app running a command, via a throwaway .command script (no Automation prompt).
 enum VOTerminal {
     static func run(_ command: String, banner: String? = nil, cwd: String? = nil) {
-        let url = VOCLIRunner.scratchDirectory().appendingPathComponent("voiceos-\(UUID().uuidString.prefix(8)).command")
+        let url = VOCLIRunner.scratchDirectory().appendingPathComponent("notchwise-\(UUID().uuidString.prefix(8)).command")
         var script = "#!/bin/zsh -l\nclear\n"
         if let banner {
             for line in banner.split(separator: "\n") { script += "echo \(shellQuote(String(line)))\n" }

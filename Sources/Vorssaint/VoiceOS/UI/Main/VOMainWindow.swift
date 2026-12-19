@@ -26,24 +26,20 @@ enum VOMainWindow {
     }
 }
 
-/// One VoiceOS page in the Settings detail. VoiceOS keeps the dark look it
-/// had in its own window, and its first-run guide covers the dashboard until
-/// it is done, as it covered that window.
+/// One VoiceOS page in the Settings detail, drawn like the pages around it
+/// and in the window's own appearance. Its first-run guide covers the
+/// dashboard until it is done.
 struct VOSettingsPage: View {
     let page: VOPage
     @ObservedObject private var settings = VOSettings.shared
 
     var body: some View {
         ZStack {
-            VOTheme.content
             content
             if !settings.onboardingDone && page == .dashboard {
                 VOOnboardingView().transition(.opacity)
             }
         }
-        // The page's own scheme only: the window keeps Vorssaint's appearance.
-        .environment(\.colorScheme, .dark)
-        .foregroundColor(.white)
         .animation(.easeInOut(duration: 0.3), value: settings.onboardingDone)
     }
 
@@ -59,9 +55,9 @@ struct VOSettingsPage: View {
     }
 }
 
-/// The profile menu VoiceOS kept at the foot of its sidebar, now beside the
-/// dashboard's title. Dock and login choices are the app's, in Vorssaint's
-/// General settings; launch at login stays one choice for the whole app.
+/// The profile menu beside the dashboard's title. Dock and login choices are
+/// the app's, in General settings; launch at login stays one choice for the
+/// whole app.
 struct VOProfileButton: View {
     @ObservedObject private var settings = VOSettings.shared
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
@@ -69,46 +65,41 @@ struct VOProfileButton: View {
 
     var body: some View {
         Button { showProfile.toggle() } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 ZStack {
-                    Circle().fill(LinearGradient(colors: [Color(hex: 0x8DB8FF), Color(hex: 0x3D6FE0)], startPoint: .top, endPoint: .bottom))
-                    Text(String(settings.displayName.prefix(1))).font(.system(size: 12, weight: .bold)).foregroundColor(.white)
+                    Circle().fill(Color.accentColor)
+                    Text(String(settings.displayName.prefix(1))).font(.system(size: 11, weight: .bold)).foregroundColor(.white)
                 }
-                .frame(width: 26, height: 26)
-                Text(settings.displayName).font(.system(size: 14, weight: .medium)).foregroundColor(.white).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold)).foregroundColor(.white.opacity(0.6))
+                .frame(width: 22, height: 22)
+                Text(settings.displayName).lineLimit(1)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 10)
-            .frame(height: 38)
-            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(showProfile ? Color.white.opacity(0.08) : .clear))
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bordered)
         .popover(isPresented: $showProfile, arrowEdge: .bottom) { profileMenu }
     }
 
     private var profileMenu: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(settings.displayName).font(.system(size: 14, weight: .semibold))
+            Text(settings.displayName).font(.headline)
             menuToggle("Show notch when idle", $settings.showIdleNotch)
             menuToggle("Show dictation bar when idle", $settings.showIdlePill)
             menuToggle("Launch at login", Binding(get: { launchAtLogin }, set: { on in
                 LaunchAtLogin.setEnabled(on) { registration, _ in launchAtLogin = registration == .enabled }
             }))
-            Divider().overlay(Color.white.opacity(0.08))
+            Divider()
             menuButton("Run setup again", "arrow.counterclockwise") { settings.onboardingDone = false }
             menuButton("Open data folder", "folder") { NSWorkspace.shared.open(VOStorage.directory) }
         }
         .padding(16)
         .frame(width: 280)
-        .preferredColorScheme(.dark)
     }
 
     private func menuToggle(_ title: String, _ binding: Binding<Bool>) -> some View {
         HStack {
-            Text(title).font(.system(size: 13.5))
+            Text(title)
             Spacer()
-            VOToggle(isOn: binding).scaleEffect(0.8)
+            VOToggle(isOn: binding).controlSize(.small)
         }
     }
 
@@ -118,18 +109,19 @@ struct VOProfileButton: View {
             action()
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: symbol).frame(width: 16).foregroundColor(VOTheme.secondary)
-                Text(title).font(.system(size: 13.5)).foregroundColor(.white)
+                Image(systemName: symbol).frame(width: 16).foregroundStyle(.secondary)
+                Text(title)
                 Spacer()
             }
-            .frame(height: 26)
+            .frame(height: 24)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
-/// Standard page layout: big title, then cards.
+/// A page's layout: its title, then cards, at the width and margins every
+/// other Settings page uses.
 struct VOPageScaffold<Trailing: View, Content: View>: View {
     let title: String
     @ViewBuilder var trailing: Trailing
@@ -137,22 +129,18 @@ struct VOPageScaffold<Trailing: View, Content: View>: View {
 
     var body: some View {
         ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .center) {
-                    Text(title).font(.system(size: 27, weight: .bold)).foregroundColor(.white)
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(title).font(.title2.bold())
                     Spacer()
                     trailing
                 }
-                .padding(.bottom, 6)
                 content
             }
-            .padding(.horizontal, 40)
-            .padding(.top, 30)
-            .padding(.bottom, 48)
-            .frame(maxWidth: 1000)
+            .frame(maxWidth: 760)
             .frame(maxWidth: .infinity)
+            .padding(22)
         }
-        .scrollIndicators(.never)
     }
 }
 
@@ -165,6 +153,6 @@ extension VOPageScaffold where Trailing == EmptyView {
 struct VOSectionLabel: View {
     let text: String
     var body: some View {
-        Text(text).font(.system(size: 17, weight: .semibold)).foregroundColor(.white).padding(.top, 6)
+        Text(text).font(.headline).padding(.top, 4)
     }
 }

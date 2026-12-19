@@ -29,7 +29,10 @@ enum VOBrainRouter {
         let pm = VOProviderManager.shared
         guard pm.todayRequests(s.escalationProvider) < s.escalationDailyLimit else { return nil }
         if case .notInstalled = pm.status[s.escalationProvider] ?? .unknown { return nil }
-        let model = s.escalationProvider == .claude ? s.escalationModel : pm.model(for: s.escalationProvider)
+        // The Haiku or Sonnet choice names Claude Code's models; with API
+        // keys, Claude answers with the model chosen for its keys.
+        let viaClaudeCode = s.escalationProvider == .claude && s.mode(for: .claude) == .subscription
+        let model = viaClaudeCode ? s.escalationModel : pm.model(for: s.escalationProvider)
         return (s.escalationProvider, model)
     }
 

@@ -37,11 +37,16 @@ enum VOSnapshotter {
         capture(main, out.appendingPathComponent("00-onboarding.png"))
         settings.onboardingDone = true
         await pause(0.6)
-        for (i, page) in VOPage.allCases.enumerated() {
-            VOMainWindow.show(page)
-            await pause(1.0)
-            capture(main, out.appendingPathComponent(String(format: "%02d-%@.png", i + 1, page.rawValue)))
+        // The pages follow the window's appearance: each one dark, then light.
+        for (suffix, look) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+            main.appearance = NSAppearance(named: look)
+            for (i, page) in VOPage.allCases.enumerated() {
+                VOMainWindow.show(page)
+                await pause(1.0)
+                capture(main, out.appendingPathComponent(String(format: "%02d-%@-%@.png", i + 1, page.rawValue, suffix)))
+            }
         }
+        main.appearance = nil
         main.orderOut(nil)
 
         // The island: Vorssaint's one panel, with the assistant as its home.
@@ -201,6 +206,28 @@ enum VOSnapshotter {
         sheet.setContentSize(page.fittingSize)
         await pause(0.4)
         capture(sheet, out.appendingPathComponent("40-battery-care.png"))
+
+        // Provider cards drawn whole, in both appearances: the plan-or-key
+        // kind and the key-only kind.
+        for (i, scheme) in [ColorScheme.light, .dark].enumerated() {
+            let cards = NSHostingView(rootView: VStack(spacing: 16) {
+                VOProviderCard(provider: .claude)
+                VOProviderCard(provider: .openrouter)
+            }
+            .frame(width: 760)
+            .padding(22)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.colorScheme, scheme))
+            cards.appearance = NSAppearance(named: scheme == .dark ? .darkAqua : .aqua)
+            let holder = NSWindow(contentRect: CGRect(origin: .zero, size: cards.fittingSize), styleMask: .borderless,
+                                  backing: .buffered, defer: false)
+            holder.contentView = cards
+            await pause(0.8)
+            cards.frame.size = cards.fittingSize
+            holder.setContentSize(cards.fittingSize)
+            await pause(0.4)
+            capture(holder, out.appendingPathComponent("4\(i + 1)-provider-cards-\(scheme == .dark ? "dark" : "light").png"))
+        }
 
         settings.onboardingDone = wasOnboarded
         settings.saveHistory = wasHistory

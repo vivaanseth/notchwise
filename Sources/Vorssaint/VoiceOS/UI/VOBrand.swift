@@ -2,100 +2,18 @@
 // Ported from VoiceOS Clone (UI/Brand.swift) into Vorssaint + VoiceOS.
 
 import SwiftUI
+import AppKit
 
-struct VODownTriangle: Shape {
-    func path(in r: CGRect) -> Path {
-        var p = Path()
-        let radius = r.width * 0.08
-        p.move(to: CGPoint(x: r.minX + radius, y: r.minY))
-        p.addLine(to: CGPoint(x: r.maxX - radius, y: r.minY))
-        p.addQuadCurve(to: CGPoint(x: r.maxX - radius * 0.4, y: r.minY + radius * 1.1), control: CGPoint(x: r.maxX, y: r.minY))
-        p.addLine(to: CGPoint(x: r.midX + radius * 0.6, y: r.maxY - radius * 0.6))
-        p.addQuadCurve(to: CGPoint(x: r.midX - radius * 0.6, y: r.maxY - radius * 0.6), control: CGPoint(x: r.midX, y: r.maxY + radius * 0.2))
-        p.addLine(to: CGPoint(x: r.minX + radius * 0.4, y: r.minY + radius * 1.1))
-        p.addQuadCurve(to: CGPoint(x: r.minX + radius, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
-        p.closeSubpath()
-        return p
-    }
-}
-
-/// "▼oice●s" — the wordmark, drawn rather than shipped as an image.
-struct VoiceOSWordmark: View {
-    var height: CGFloat = 28
-    var color: Color = .white
-
-    var body: some View {
-        let x = height * 0.56 // x-height of the heavy system face
-        HStack(alignment: .lastTextBaseline, spacing: height * 0.015) {
-            VODownTriangle().fill(color)
-                .frame(width: x * 1.12, height: x * 0.98)
-                .alignmentGuide(.lastTextBaseline) { d in d[.bottom] }
-            Text("oice").font(.system(size: height, weight: .heavy)).kerning(-height * 0.02)
-            Circle().fill(color)
-                .frame(width: x * 1.02, height: x * 1.02)
-                .alignmentGuide(.lastTextBaseline) { d in d[.bottom] - height * 0.012 }
-            Text("s").font(.system(size: height, weight: .heavy))
-        }
-        .foregroundColor(color)
-        .fixedSize()
-    }
-}
-
-/// The "VO" mark: a down-triangle and a circle.
-struct VOMark: View {
-    var size: CGFloat = 20
-    var color: Color = .white
-    var body: some View {
-        HStack(spacing: size * 0.1) {
-            VODownTriangle().fill(color).frame(width: size * 0.92, height: size * 0.8)
-            Circle().fill(color).frame(width: size * 0.86, height: size * 0.86)
-        }
-    }
-}
-
-struct VOProBadge: View {
-    var body: some View {
-        Text("PRO")
-            .font(.system(size: 9.5, weight: .bold))
-            .kerning(0.6)
-            .foregroundColor(VOTheme.secondary)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Color.white.opacity(0.08)))
-            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
-    }
-}
-
-/// The glass orb with sky and clouds inside.
-struct VOOrb: View {
+/// The app's own icon, where the assistant and dictation pages greet you.
+struct NotchwiseIcon: View {
     var size: CGFloat = 40
-    var level: CGFloat = 0
-    @State private var drift = false
 
     var body: some View {
-        ZStack {
-            Circle().fill(LinearGradient(colors: [Color(hex: 0xBFE0FF), Color(hex: 0x5AA2F0), Color(hex: 0x2C6FD6)],
-                                         startPoint: .top, endPoint: .bottom))
-            // clouds
-            Group {
-                Ellipse().fill(Color.white.opacity(0.95)).frame(width: size * 0.55, height: size * 0.26).offset(x: drift ? -size * 0.08 : -size * 0.14, y: size * 0.12)
-                Ellipse().fill(Color.white.opacity(0.9)).frame(width: size * 0.36, height: size * 0.24).offset(x: drift ? size * 0.16 : size * 0.1, y: size * 0.04)
-                Ellipse().fill(Color.white.opacity(0.75)).frame(width: size * 0.42, height: size * 0.18).offset(x: size * 0.18, y: size * 0.26)
-                Ellipse().fill(Color.white.opacity(0.55)).frame(width: size * 0.3, height: size * 0.12).offset(x: -size * 0.22, y: -size * 0.2)
-            }
-            .blur(radius: size * 0.035)
-            // glass highlight + rim
-            Circle().fill(RadialGradient(colors: [Color.white.opacity(0.85), Color.white.opacity(0)], center: .init(x: 0.32, y: 0.22),
-                                         startRadius: 0, endRadius: size * 0.42))
-                .blendMode(.screen)
-            Circle().stroke(LinearGradient(colors: [Color.white.opacity(0.9), Color.white.opacity(0.15), Color.white.opacity(0.6)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: max(1, size * 0.03))
-        }
-        .frame(width: size, height: size)
-        .clipShape(Circle())
-        .scaleEffect(1 + level * 0.12)
-        .shadow(color: Color(hex: 0x4A90E2).opacity(0.45), radius: size * 0.18, y: size * 0.06)
-        .onAppear { withAnimation(.easeInOut(duration: 6).repeatForever(autoreverses: true)) { drift = true } }
+        Image(nsImage: NSApp.applicationIconImage)
+            .resizable()
+            .interpolation(.high)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 
@@ -170,6 +88,19 @@ struct VOProviderLogo: View {
                     .fill(LinearGradient(colors: [Color(hex: 0x4285F4), Color(hex: 0x9B72CB), Color(hex: 0xD96570)],
                                          startPoint: .bottomLeading, endPoint: .topTrailing))
                     .frame(width: size * 0.62, height: size * 0.62)
+            case .openrouter:
+                // One line in, several out: a router.
+                Image(systemName: "arrow.triangle.branch")
+                    .font(.system(size: size * 0.46, weight: .semibold))
+                    .rotationEffect(.degrees(90))
+                    .foregroundColor(.white)
+            case .groq:
+                Text("g")
+                    .font(.system(size: size * 0.62, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                    .offset(y: -size * 0.05)
+            case .mistral:
+                VOMistralMark().frame(width: size * 0.6, height: size * 0.52)
             }
         }
         .frame(width: size, height: size)
@@ -181,6 +112,30 @@ struct VOProviderLogo: View {
         case .claude: return Color(hex: 0xD97757)
         case .chatgpt: return Color(hex: 0x0F0F10)
         case .gemini: return Color(hex: 0xF4F6FB)
+        case .openrouter: return Color(hex: 0x6467F2)
+        case .groq: return Color(hex: 0xF55036)
+        case .mistral: return Color(hex: 0x1B1712)
+        }
+    }
+}
+
+/// An M of squares in five bands, yellow to red.
+struct VOMistralMark: View {
+    private static let rows = ["X...X", "XX.XX", "X.X.X", "X...X", "X...X"]
+    private static let colors: [UInt32] = [0xFFD800, 0xFFAF00, 0xFF8205, 0xFA500F, 0xE10500]
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width / 5, h = g.size.height / 5
+            ForEach(0..<5, id: \.self) { r in
+                ForEach(0..<5, id: \.self) { c in
+                    if Array(Self.rows[r])[c] == "X" {
+                        Rectangle().fill(Color(hex: Self.colors[r]))
+                            .frame(width: w, height: h)
+                            .position(x: (CGFloat(c) + 0.5) * w, y: (CGFloat(r) + 0.5) * h)
+                    }
+                }
+            }
         }
     }
 }

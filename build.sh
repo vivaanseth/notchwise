@@ -490,6 +490,7 @@ if (( TEST )); then
         Sources/Vorssaint/UI/Settings/SettingsSidebarSupport.swift
         Sources/Vorssaint/UI/Settings/FeatureVisibilitySupport.swift
         Sources/Vorssaint/VoiceOS/Core/VOPage.swift
+        Sources/Vorssaint/VoiceOS/AI/VOAPIKeyRotation.swift
         Sources/Vorssaint/Core/VoiceAssistantStrings.swift
         Sources/Vorssaint/UI/Onboarding/WhatsNewSupport.swift
         Sources/Vorssaint/UI/Settings/SettingsWindow.swift
