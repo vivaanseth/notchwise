@@ -3042,9 +3042,15 @@ final class NotchService: ObservableObject {
                             transitionContent: contentTransition,
                             quickAccess: expanded && captureControls == nil && !showingCommandBar && !access.buttons.isEmpty
                                 ? access : nil,
-                            revealFromHidden: revealsFromStatusItems || !hiddenInFullscreen && captureControls == nil
-                                && UserDefaults.standard.bool(forKey: DefaultsKey.notchHideUntilHover)
-                                && UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover),
+                            // Out of sight at rest, as a simulated cutout is while
+                            // the menus need the middle of the bar or in full
+                            // screen, an opening grows out of the top of the screen
+                            // the way it grows out of the resting island; appearing
+                            // at once, it snapped open.
+                            revealFromHidden: revealsFromStatusItems || captureControls == nil
+                                && (open || !hiddenInFullscreen
+                                    && UserDefaults.standard.bool(forKey: DefaultsKey.notchHideUntilHover)
+                                    && UserDefaults.standard.bool(forKey: DefaultsKey.notchOpenOnHover)),
                             usesGlass: !fullscreenCompact && usesGlassSurface,
                             steady: fitsInPlace)
         glassShown = windowHost != nil && !fullscreenCompact && usesGlassSurface

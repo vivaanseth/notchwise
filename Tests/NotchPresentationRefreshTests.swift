@@ -547,6 +547,8 @@ enum NotchPresentationRefreshContract {
         suite.expect(fullscreenSimulated.panel?.isVisible == true
                      && fullscreenSimulated.panel?.level == NotchPanel.fullscreenLevel,
                      "a simulated island opened by a shortcut yields to the menu bar in fullscreen")
+        suite.expect(fullscreenSimulated.windowHost?.revealFromHidden == true,
+                     "a simulated island hidden in fullscreen grows out of the screen edge as it opens")
         fullscreenSimulated.collapse()
         fullscreenSimulated.refreshPresentation(animated: false)
         suite.expect(fullscreenSimulated.panel?.isVisible == false,
@@ -718,8 +720,8 @@ enum NotchPresentationRefreshContract {
         simulated.refreshPresentation()
         suite.expect(simulated.panel?.isVisible == true && simulated.windowHost?.frame.maxY == simulated.geometry.screen.maxY,
                "explicitly opening tools remains available without a menu measurement")
-        suite.expect(simulated.windowHost?.revealFromHidden == false,
-               "ordinary openings keep their existing presentation behavior")
+        suite.expect(simulated.windowHost?.revealFromHidden == true,
+               "opening a cutout hidden for want of menu room grows out of the screen edge instead of snapping open")
         simulated.expanded = false
         simulated.refreshPresentation()
         suite.expect(simulated.windowHost?.hideAnimations.last == true,
