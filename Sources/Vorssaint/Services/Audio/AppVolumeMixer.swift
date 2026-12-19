@@ -2827,7 +2827,7 @@ private final class TapGainEngine: GainEngine {
     var clockDeviceUID: String? { nil }
     var gain: Float {
         get { gainBox.value }
-        set { gainBox.value = min(max(newValue, 0), Float(AppVolumeMixer.maxVolume)) }
+        set { gainBox.value = min(max(newValue, 0), MixerRoutingSupport.maximumGain) }
     }
 
     private final class AtomicCycleBox {
@@ -2883,7 +2883,7 @@ private final class TapGainEngine: GainEngine {
 
     init?(objects: [AudioObjectID], gain: Float, outputDeviceUID: String) {
         tappedObjects = objects
-        gainBox.value = min(max(gain, 0), Float(AppVolumeMixer.maxVolume))
+        gainBox.value = min(max(gain, 0), MixerRoutingSupport.maximumGain)
         self.outputDeviceUID = outputDeviceUID
 
         let description = CATapDescription(stereoMixdownOfProcesses: objects)
@@ -3145,7 +3145,7 @@ private final class AirPlayGainEngine: GainEngine {
 
     var gain: Float {
         get { gainBox.value }
-        set { gainBox.value = min(max(newValue, 0), Float(AppVolumeMixer.maxVolume)) }
+        set { gainBox.value = min(max(newValue, 0), MixerRoutingSupport.maximumGain) }
     }
 
     private var tapID: AudioObjectID = 0

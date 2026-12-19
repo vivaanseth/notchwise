@@ -190,19 +190,23 @@ enum MixerRoutingSupport {
     /// The gain an app's slider position is played at.
     ///
     /// Loudness is heard on a logarithmic scale, so a slider used as the gain
-    /// itself keeps nearly all of its audible range in the bottom fifth: 50%
-    /// was only 6 dB down and hardly sounded quieter. Squaring the position
-    /// puts 50% at -12 dB and 25% at -24 dB, with silence still at 0 and an
-    /// untouched level at 100%. The boost range stays linear, so 200% is the
-    /// same +6 dB it always was.
+    /// itself keeps nearly all of its audible range in the bottom fifth.
+    /// Below 100% the position is cubed, the taper PulseAudio uses: 50% plays
+    /// at -18 dB, 25% at -36 dB and 10% at -60 dB, so the bottom of the slider
+    /// fades out instead of staying plainly audible. Above 100% the boost is
+    /// squared, so 150% lifts the app by 7 dB and 200% by 12 dB, twice what a
+    /// linear boost gave; the limiter keeps those peaks from crackling.
     static func gain(forVolume volume: Double) -> Float {
-        // Squaring would turn a level below zero into a positive gain. Such a
-        // level is silence, and one that is not a number plays the app
-        // untouched, the same reading a saved volume gets.
+        // Cubing would keep a level below zero negative, which plays the app
+        // inverted. Such a level is silence, and one that is not a number
+        // plays the app untouched, the same reading a saved volume gets.
         guard volume.isFinite else { return 1 }
         let level = max(volume, 0)
-        return Float(level < 1 ? level * level : level)
+        return Float(level < 1 ? level * level * level : level * level)
     }
+
+    /// The loudest gain a slider can ask for: 200% played through the curve.
+    static let maximumGain: Float = 4
 
     /// The slider position that plays `gain`, the inverse of the curve above.
     /// Volumes saved before the sliders followed perceived loudness were the
@@ -211,7 +215,7 @@ enum MixerRoutingSupport {
     static func volume(forGain gain: Double) -> Double {
         guard gain.isFinite else { return 1 }
         let level = max(gain, 0)
-        return level < 1 ? level.squareRoot() : level
+        return level < 1 ? cbrt(level) : level.squareRoot()
     }
 
     /// The most a tap is ever turned back up: four channel pairs, the widest

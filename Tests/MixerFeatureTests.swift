@@ -28,10 +28,16 @@ enum MixerFeatureTests {
         suite.expectClose(Defaults.sanitizedAppVolume(-1), 0, "negative app volume clamps to mute")
         suite.expectClose(Defaults.sanitizedAppVolume(.infinity), 1, "non-finite app volume falls back to unity")
         suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 0)), 0, "a muted app stays silent")
-        suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 0.5)), 0.25,
-                    "half the slider is a clearly quieter app, not a 6 dB trim")
+        suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 0.5)), 0.125,
+                    "half the slider is a clearly quieter app, 18 dB down")
+        suite.expect(MixerRoutingSupport.gain(forVolume: 0.1) <= 0.001,
+                     "the bottom of the slider fades to near silence, 60 dB down at 10%")
         suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 1)), 1, "100% plays the app untouched")
-        suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 2)), 2, "the boost range keeps its ceiling")
+        suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 1.5)), 2.25, "the boost climbs faster than linear")
+        suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: 2)), 4, "200% lifts the app by 12 dB")
+        suite.expect(MixerRoutingSupport.gain(forVolume: Defaults.sanitizedAppVolume(.greatestFiniteMagnitude))
+                        == MixerRoutingSupport.maximumGain,
+                     "the gain ceiling is the top of the slider, so the boost is never cut short")
         suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: -1)), 0, "a level below zero never plays")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: 0.456) == 46, "a volume shows as a rounded percent")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: 2) == 200, "a boosted volume shows above 100%")
@@ -39,8 +45,12 @@ enum MixerFeatureTests {
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: -.infinity) == 0, "negative infinity shows as 0%")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: .nan) == 0, "NaN shows as 0%")
         suite.expect(MixerRoutingSupport.displayPercent(forVolume: 1e300) == 100_000, "a huge finite volume cannot overflow")
-        suite.expectClose(MixerRoutingSupport.volume(forGain: 0.25), 0.5,
+        suite.expectClose(MixerRoutingSupport.volume(forGain: 0.125), 0.5,
                     "a saved gain moves to the slider position that plays it")
+        for position in [0.0, 0.1, 0.37, 0.5, 0.99, 1, 1.3, 2] {
+            suite.expectClose(MixerRoutingSupport.volume(forGain: Double(MixerRoutingSupport.gain(forVolume: position))),
+                              position, "the curve and its inverse agree at \(position)")
+        }
         suite.expect(SettingsBackupSupport.exportKeys().contains(DefaultsKey.appVolumesArePositions),
                "the saved volumes' format travels with them in a backup")
         let curveSuite = "vorss.tests.mixer.volumecurve"
@@ -53,23 +63,25 @@ enum MixerFeatureTests {
             let migrated = curveDefaults.dictionary(forKey: DefaultsKey.appVolumes) as? [String: Double] ?? [:]
             suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: migrated["com.example.quiet"] ?? -1)), 0.25,
                         "an app saved below 100% plays exactly as loud after the update, converted once")
-            suite.expect(migrated["com.example.boosted"] == 1.5 && migrated["com.example.muted"] == 0,
-                   "boosted and muted apps keep their saved levels")
+            suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: migrated["com.example.boosted"] ?? -1)), 1.5,
+                        "a boosted app plays exactly as loud after the update")
+            suite.expect(migrated["com.example.muted"] == 0, "a muted app stays muted")
             curveDefaults.removeObject(forKey: DefaultsKey.appVolumesArePositions)
             curveDefaults.set(["com.example.quiet": 0.25], forKey: DefaultsKey.appVolumes)
             Defaults.migrateAppVolumesToPositions(in: curveDefaults)
             let restored = curveDefaults.dictionary(forKey: DefaultsKey.appVolumes) as? [String: Double] ?? [:]
-            suite.expectClose(restored["com.example.quiet"] ?? -1, 0.5,
+            suite.expectClose(Double(MixerRoutingSupport.gain(forVolume: restored["com.example.quiet"] ?? -1)), 0.25,
                         "a backup restored from before the change is converted on the next launch")
             curveDefaults.set(["com.example.quiet": 0.5, "com.example.boosted": 1.5], forKey: DefaultsKey.appVolumes)
             let exported = SettingsBackupSupport.payload(appVersion: "test") { curveDefaults.object(forKey: $0) }
             let exportedSettings = exported[SettingsBackupSupport.settingsKey] as? [String: Any] ?? [:]
             let exportedVolumes = exportedSettings[DefaultsKey.appVolumes] as? [String: Double] ?? [:]
-            suite.expectClose(exportedVolumes["com.example.quiet"] ?? -1, 0.25,
+            suite.expectClose(exportedVolumes["com.example.quiet"] ?? -1, 0.125,
                         "a backup saves app volumes as the gains 3.4.1 plays, at the same loudness")
-            suite.expect(exportedVolumes["com.example.boosted"] == 1.5
-                   && exportedSettings[DefaultsKey.appVolumesArePositions] == nil,
-                   "a backup keeps boosted levels and leaves the position marker out")
+            suite.expectClose(exportedVolumes["com.example.boosted"] ?? -1, 2.25,
+                              "a backup saves a boost as the gain it plays")
+            suite.expect(exportedSettings[DefaultsKey.appVolumesArePositions] == nil,
+                   "a backup leaves the position marker out")
             let imported = SettingsBackupSupport.sanitizedSettings(from: exported) ?? [:]
             for key in SettingsBackupSupport.keysToClear(whenImporting: imported) {
                 curveDefaults.removeObject(forKey: key)
@@ -79,6 +91,8 @@ enum MixerFeatureTests {
             let reimported = curveDefaults.dictionary(forKey: DefaultsKey.appVolumes) as? [String: Double] ?? [:]
             suite.expectClose(reimported["com.example.quiet"] ?? -1, 0.5,
                         "importing that backup here puts the sliders back where they were")
+            suite.expectClose(reimported["com.example.boosted"] ?? -1, 1.5,
+                        "a boost above the old 2x gain comes back where it was too")
             curveDefaults.removePersistentDomain(forName: curveSuite)
         }
         suite.expectClose(MixerRoutingSupport.volumeFraction(fromPercentageText: "40",
@@ -802,6 +816,9 @@ enum MixerFeatureTests {
                      && !mixerCode.contains("Float(app.volume)")
                      && !mixerCode.contains("Float(latestApp.volume)"),
                      "every engine plays an app's slider through the same loudness curve")
+        suite.expect(mixerCode.components(separatedBy: "MixerRoutingSupport.maximumGain)").count == 4
+                     && !mixerCode.contains("Float(AppVolumeMixer.maxVolume)"),
+                     "every engine lets the gain reach the top of the curve, not the slider's 2.0")
         let levelWatch = mixerCode.range(of: "final class LevelCompensationWatch")
             .flatMap { start in
                 mixerCode.range(of: "\n}\n", range: start.upperBound..<mixerCode.endIndex)

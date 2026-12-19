@@ -2727,6 +2727,13 @@ enum Defaults {
         return min(max(volume, 0), 2)
     }
 
+    /// A saved gain, as a backup writes it: silence up to the loudest the
+    /// sliders play.
+    static func sanitizedAppGain(_ gain: Double) -> Double {
+        guard gain.isFinite else { return 1 }
+        return min(max(gain, 0), Double(MixerRoutingSupport.maximumGain))
+    }
+
     /// The volume the speakers are set to when headphones disconnect. At zero
     /// the lowering also turns their mute on, because the bottom of the level
     /// range is still faintly audible on some speakers. The default stays
@@ -2767,7 +2774,7 @@ enum Defaults {
         var positions: [String: Double] = [:]
         for (id, value) in saved {
             guard let gain = (value as? NSNumber)?.doubleValue, gain.isFinite else { continue }
-            positions[id] = MixerRoutingSupport.volume(forGain: sanitizedAppVolume(gain))
+            positions[id] = MixerRoutingSupport.volume(forGain: sanitizedAppGain(gain))
         }
         defaults.set(positions, forKey: DefaultsKey.appVolumes)
     }
