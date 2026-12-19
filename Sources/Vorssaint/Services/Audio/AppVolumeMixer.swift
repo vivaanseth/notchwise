@@ -128,6 +128,13 @@ final class AppVolumeMixer: ObservableObject {
         nil
     }
     private var lastAudibleVolume: [String: Double] = [:]
+    /// When each app was last heard, by persistence id (row id for one
+    /// without), so the mixer can put the apps that play first. Saved for
+    /// apps with a persistence id; read once, on the first refresh.
+    private var lastHeard: [String: Date]?
+    private var lastHeardSaved: [String: Date] = [:]
+    /// Each app's App Store category, read once from its bundle.
+    private var appCategories: [String: String?] = [:]
     private var listenerInstalled = false
     /// Device priority needs the output/default substrate without per-app
     /// process discovery. A feature transition restarts the listener set when
@@ -1365,7 +1372,7 @@ final class AppVolumeMixer: ObservableObject {
 
         // The pass resolved volumes from a copy captured when it was requested,
         // and a write made while it read the HAL is newer than that copy.
-        let next = applyingCurrentVolumes(to: readApps)
+        let next = orderedByLikelyAudio(applyingCurrentVolumes(to: readApps))
         guard audioEnvironmentChanged || next != apps else { return }
         if apps != next {
             apps = next
@@ -2027,6 +2034,51 @@ final class AppVolumeMixer: ObservableObject {
             row.volume = row.isBypassed ? 1 : (storedVolume(for: row.identity, saved: saved) ?? 1)
             return row
         }
+    }
+
+    /// Main thread. The apps making sound first, then the ones likely to,
+    /// the Finder last; the person's pins and dragged order apply on top.
+    private func orderedByLikelyAudio(_ rows: [MixerApp]) -> [MixerApp] {
+        let now = Date()
+        var heard = lastHeard ?? MixerRoutingSupport.heardHistory(
+            from: UserDefaults.standard.dictionary(forKey: DefaultsKey.mixerLastHeard))
+        if lastHeard == nil { lastHeardSaved = heard }
+        for row in rows where row.isPlaying { heard[row.persistenceID ?? row.id] = now }
+        lastHeard = heard
+        saveHeardHistoryIfNeeded(heard, now: now)
+        let keyed = rows.map { row -> (MixerApp, MixerAudioOrderKey) in
+            let likelihood = MixerRoutingSupport.audioLikelihood(
+                isPlaying: row.isPlaying, lastHeard: heard[row.persistenceID ?? row.id], now: now,
+                bundleIdentifier: row.persistenceID, category: category(of: row))
+            return (row, MixerAudioOrderKey(likelihood: likelihood, lastHeard: heard[row.persistenceID ?? row.id],
+                                            name: row.name, id: row.id))
+        }
+        return keyed.sorted { MixerRoutingSupport.audioOrderedBefore($0.1, $1.1) }.map(\.0)
+    }
+
+    /// Writes the history when an app was heard for the first time or long
+    /// enough after its saved time, never on every refresh. A row with no
+    /// persistence id is remembered only while the app runs: its pid recycles.
+    private func saveHeardHistoryIfNeeded(_ heard: [String: Date], now: Date) {
+        let savable = heard.filter { !$0.key.hasPrefix(MixerRoutingSupport.unidentifiedRowPrefix) }
+        let changed = savable.contains { id, date in
+            guard let saved = lastHeardSaved[id] else { return true }
+            return date.timeIntervalSince(saved) >= MixerRoutingSupport.heardHistoryWriteInterval
+        }
+        guard changed else { return }
+        let pruned = MixerRoutingSupport.prunedHeardHistory(savable, now: now)
+        lastHeardSaved = pruned
+        UserDefaults.standard.set(pruned.mapValues { $0.timeIntervalSince1970 }, forKey: DefaultsKey.mixerLastHeard)
+    }
+
+    private func category(of row: MixerApp) -> String? {
+        let key = row.persistenceID ?? row.id
+        if let cached = appCategories[key] { return cached }
+        let category = NSRunningApplication(processIdentifier: row.ownerPid)?.bundleURL
+            .flatMap(Bundle.init(url:))?
+            .object(forInfoDictionaryKey: "LSApplicationCategoryType") as? String
+        appCategories[key] = category
+        return category
     }
 
     private func persistVolume(_ volume: Double, for app: MixerApp) {

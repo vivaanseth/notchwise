@@ -783,6 +783,110 @@ enum MixerRoutingSupport {
         showFinder && !hasFinderRow
     }
 
+    // MARK: Likely audio first
+
+    /// An app heard this recently still counts as playing. Browsers and
+    /// players stop and start their sound between videos, songs and even
+    /// pauses in speech, and their column should not jump each time.
+    static let recentlyHeardInterval: TimeInterval = 3 * 60
+    /// How long an app that was heard keeps ranking as one that plays.
+    static let heardHistoryInterval: TimeInterval = 14 * 24 * 60 * 60
+    /// The most apps the history remembers; the ones heard longest ago go first.
+    static let heardHistoryLimit = 64
+    /// How far apart the history's saved times for one app may drift before it
+    /// is written again, so a playing app does not write on every refresh.
+    static let heardHistoryWriteInterval: TimeInterval = 60
+
+    /// Apps that are mostly there to make sound: browsers, players, calls and
+    /// games. Each entry also matches its own variants (`com.google.Chrome`
+    /// covers Canary and Beta).
+    static let likelyAudioBundleIdentifiers: [String] = [
+        // Browsers
+        "com.apple.safari", "com.apple.safaritechnologypreview", "com.google.chrome", "com.microsoft.edgemac",
+        "org.mozilla.firefox", "org.mozilla.nightly", "com.brave.browser", "company.thebrowser.browser",
+        "company.thebrowser.dia", "com.operasoftware.opera", "com.vivaldi.vivaldi", "org.chromium.chromium",
+        "app.zen-browser.zen", "com.duckduckgo.macos.browser", "com.kagi.kagimacos",
+        // Music, video and podcasts
+        "com.spotify.client", "com.apple.music", "com.apple.tv", "com.apple.podcasts",
+        "com.apple.quicktimeplayerx", "org.videolan.vlc", "com.colliderli.iina", "com.tidal.desktop",
+        "com.deezer.deezer-desktop", "com.amazon.music", "tv.plex", "au.com.shiftyjelly.pocketcasts",
+        "com.apple.voicememos", "com.apple.garageband10", "com.apple.logic10",
+        // Calls and messages
+        "com.apple.facetime", "com.apple.mobilesms", "us.zoom.xos", "com.hnc.discord", "com.microsoft.teams",
+        "com.tinyspeck.slackmacgap", "net.whatsapp.whatsapp", "ru.keepcoder.telegram", "com.skype.skype",
+        "org.whispersystems.signal-desktop", "com.facebook.archon",
+        // Games
+        "com.valvesoftware.steam", "com.apple.gamecenter",
+    ]
+
+    /// App Store categories whose apps are made to be heard.
+    static func isLikelyAudioCategory(_ category: String?) -> Bool {
+        guard let category = category?.lowercased(), category.hasPrefix("public.app-category.") else { return false }
+        let kind = category.dropFirst("public.app-category.".count)
+        return ["music", "video", "entertainment", "games", "social-networking", "sports"].contains(String(kind))
+            || kind.hasSuffix("-games")
+    }
+
+    static func isLikelyAudioApp(bundleIdentifier: String?, category: String?) -> Bool {
+        if isLikelyAudioCategory(category) { return true }
+        guard let bundle = bundleIdentifier?.lowercased(), !bundle.isEmpty else { return false }
+        return likelyAudioBundleIdentifiers.contains { bundle == $0 || bundle.hasPrefix($0 + ".") }
+    }
+
+    /// Apps that almost never make sound of their own. The Finder's row is
+    /// there for its sounds and Quick Look; it belongs at the end.
+    static func isUnlikelyAudioApp(bundleIdentifier: String?) -> Bool {
+        bundleIdentifier?.lowercased() == finderBundleIdentifier.lowercased()
+    }
+
+    static func audioLikelihood(isPlaying: Bool, lastHeard: Date?, now: Date,
+                                bundleIdentifier: String?, category: String?) -> MixerAudioLikelihood {
+        if isPlaying { return .playing }
+        let heardAgo = lastHeard.map { now.timeIntervalSince($0) }
+        if let heardAgo, heardAgo >= -recentlyHeardInterval, heardAgo < recentlyHeardInterval { return .playing }
+        if isUnlikelyAudioApp(bundleIdentifier: bundleIdentifier) { return .unlikely }
+        if let heardAgo, heardAgo < heardHistoryInterval { return .likely }
+        return isLikelyAudioApp(bundleIdentifier: bundleIdentifier, category: category) ? .likely : .other
+    }
+
+    /// The mixer's order before the person's own: playing apps, then the
+    /// ones likely to play (the most recently heard first), then the rest,
+    /// the Finder last. Names settle ties, so rows keep still between sounds.
+    static func audioOrderedBefore(_ lhs: MixerAudioOrderKey, _ rhs: MixerAudioOrderKey) -> Bool {
+        if lhs.likelihood != rhs.likelihood { return lhs.likelihood < rhs.likelihood }
+        if lhs.likelihood == .likely, lhs.lastHeard != rhs.lastHeard {
+            switch (lhs.lastHeard, rhs.lastHeard) {
+            case let (left?, right?): return left > right
+            case (.some, nil): return true
+            case (nil, .some): return false
+            case (nil, nil): break
+            }
+        }
+        return displayOrderedBefore(name: lhs.name, id: lhs.id, otherName: rhs.name, otherID: rhs.id)
+    }
+
+    /// The history as it is saved: only apps heard within the window, at most
+    /// `heardHistoryLimit` of them, the most recent kept.
+    static func prunedHeardHistory(_ history: [String: Date], now: Date) -> [String: Date] {
+        let recent = history.filter { _, date in
+            let ago = now.timeIntervalSince(date)
+            return ago < heardHistoryInterval && ago > -heardHistoryInterval
+        }
+        guard recent.count > heardHistoryLimit else { return recent }
+        return Dictionary(uniqueKeysWithValues: recent.sorted { $0.value > $1.value }.prefix(heardHistoryLimit).map { ($0.key, $0.value) })
+    }
+
+    /// Saved times as they come back from defaults; anything that is not a
+    /// finite number of seconds is dropped.
+    static func heardHistory(from raw: [String: Any]?) -> [String: Date] {
+        var history: [String: Date] = [:]
+        for (id, value) in raw ?? [:] {
+            guard !id.isEmpty, let seconds = (value as? NSNumber)?.doubleValue, seconds.isFinite else { continue }
+            history[id] = Date(timeIntervalSince1970: seconds)
+        }
+        return history
+    }
+
     /// Replaying a call app's audio under our process defeats its screen-share
     /// self-exclusion. Keep it untouched unless the user explicitly opts in.
     /// Match bundle components, not arbitrary prefixes or localized app names.
@@ -1101,4 +1205,19 @@ enum AudioListenerClients {
     static func forget(_ client: UnsafeMutableRawPointer) {
         lock.withLock { entries[UInt(bitPattern: client)] = nil }
     }
+}
+
+/// How likely a mixer row is to be the app making sound; lower sorts first.
+enum MixerAudioLikelihood: Int, Comparable {
+    case playing, likely, other, unlikely
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// What the mixer sorts a row by before the person's own order.
+struct MixerAudioOrderKey: Equatable {
+    let likelihood: MixerAudioLikelihood
+    let lastHeard: Date?
+    let name: String
+    let id: String
 }

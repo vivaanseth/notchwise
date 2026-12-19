@@ -13,6 +13,7 @@ import VMStatisticsCompat
 
 enum MixerFeatureTests {
     static func run(_ suite: TestSuite) {
+        likelyAudioOrder(suite)
         let switcherOnly = MixerRoutingSupport.observationNeeds {
             $0 == .soundOutputSwitcher
         }
@@ -905,7 +906,7 @@ enum MixerFeatureTests {
                 mixerBody.range(of: "\n    }\n", range: start.upperBound..<mixerBody.endIndex)
                     .map { String(mixerBody[start.upperBound..<$0.lowerBound]) }
             } ?? ""
-        suite.expect(appearsInOrder(applyBody, ["let next = applyingCurrentVolumes(to: readApps)", "apps = next",
+        suite.expect(appearsInOrder(applyBody, ["let next = orderedByLikelyAudio(applyingCurrentVolumes(to: readApps))", "apps = next",
                                                 "reconcileEngines(with: next)"]),
                      "a refresh pass publishes and reconciles the current saved volumes, not the ones captured at request time")
 
@@ -1729,5 +1730,65 @@ enum MixerFeatureTests {
                 && !name.isEmpty && name.hasSuffix(hint)
                 && panel.components(separatedBy: hint).count == 3,
                "the reorder hint remains on both the app icon and name")
+    }
+}
+
+extension MixerFeatureTests {
+    /// Playing apps lead the mixer, then the ones likely to play, the Finder last.
+    static func likelyAudioOrder(_ suite: TestSuite) {
+        let now = Date(timeIntervalSince1970: 2_000_000_000)
+        func likelihood(_ bundle: String?, playing: Bool = false, heard: TimeInterval? = nil,
+                        category: String? = nil) -> MixerAudioLikelihood {
+            MixerRoutingSupport.audioLikelihood(isPlaying: playing, lastHeard: heard.map { now.addingTimeInterval(-$0) },
+                                                now: now, bundleIdentifier: bundle, category: category)
+        }
+        suite.expect(likelihood("com.apple.finder", playing: true) == .playing,
+                     "an app making sound leads, even the Finder")
+        suite.expect(likelihood("com.example.notes", heard: 90) == .playing,
+                     "an app heard a minute and a half ago still counts as playing, so a pause does not move it")
+        suite.expect(likelihood("com.example.notes", heard: 10 * 60) == .likely,
+                     "an app heard earlier today is likely to play again")
+        suite.expect(likelihood("com.example.notes", heard: 30 * 24 * 60 * 60) == .other,
+                     "an app last heard a month ago is like any other")
+        suite.expect(likelihood("com.microsoft.edgemac") == .likely && likelihood("com.google.Chrome.canary") == .likely
+                     && likelihood("com.spotify.client") == .likely,
+                     "browsers and players are likely to play before they are ever heard")
+        suite.expect(likelihood("com.google.chromeremotedesktop") == .other,
+                     "a known app's id matches its variants, not every id that starts like it")
+        suite.expect(likelihood("com.example.game", category: "public.app-category.action-games") == .likely
+                     && likelihood("com.example.tv", category: "public.app-category.video") == .likely
+                     && likelihood("com.example.sheet", category: "public.app-category.productivity") == .other,
+                     "an app's own App Store category says whether it is made to be heard")
+        suite.expect(likelihood("com.apple.finder") == .unlikely && likelihood("com.apple.finder", heard: 60 * 60) == .unlikely,
+                     "the Finder goes to the end unless it is playing right now")
+        suite.expect(likelihood(nil) == .other, "an app without an id is like any other")
+
+        func key(_ name: String, _ likelihood: MixerAudioLikelihood, heard: TimeInterval? = nil) -> MixerAudioOrderKey {
+            MixerAudioOrderKey(likelihood: likelihood, lastHeard: heard.map { now.addingTimeInterval(-$0) },
+                               name: name, id: name.lowercased())
+        }
+        let keys = [key("Finder", .unlikely), key("Claude", .other), key("Spotify", .likely),
+                    key("Music", .likely, heard: 3600), key("Microsoft Edge", .playing),
+                    key("Arc", .likely, heard: 600), key("Zoom", .playing)]
+        let ordered = keys.sorted(by: MixerRoutingSupport.audioOrderedBefore).map(\.name)
+        suite.expect(ordered == ["Microsoft Edge", "Zoom", "Arc", "Music", "Spotify", "Claude", "Finder"],
+                     "playing apps by name, then the likely ones most recently heard first, then the rest, the Finder last: \(ordered)")
+
+        let history = MixerRoutingSupport.heardHistory(from: ["com.a": 1_999_999_000.0, "com.b": Double.nan, "": 5.0,
+                                                              "com.c": "soon"])
+        suite.expect(history.keys.sorted() == ["com.a"], "only finite saved times come back from defaults")
+        var many: [String: Date] = [:]
+        for index in 0..<(MixerRoutingSupport.heardHistoryLimit + 10) {
+            many["com.app\(index)"] = now.addingTimeInterval(-Double(index))
+        }
+        many["com.old"] = now.addingTimeInterval(-MixerRoutingSupport.heardHistoryInterval - 1)
+        let pruned = MixerRoutingSupport.prunedHeardHistory(many, now: now)
+        suite.expect(pruned.count == MixerRoutingSupport.heardHistoryLimit && pruned["com.app0"] != nil
+                     && pruned["com.old"] == nil && pruned["com.app\(MixerRoutingSupport.heardHistoryLimit)"] == nil,
+                     "the saved history keeps the most recently heard apps and forgets old ones")
+        let mixerCode = (try? String(contentsOfFile: "Sources/Vorssaint/Services/Audio/AppVolumeMixer.swift",
+                                     encoding: .utf8)) ?? ""
+        suite.expect(mixerCode.contains("let next = orderedByLikelyAudio(applyingCurrentVolumes(to: readApps))"),
+                     "the mixer publishes its rows in likely-audio order, for the island and the panel alike")
     }
 }
