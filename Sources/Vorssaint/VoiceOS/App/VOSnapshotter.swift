@@ -34,7 +34,7 @@ enum VOSnapshotter {
 
         settings.onboardingDone = false
         await pause(1)
-        capture(main, out.appendingPathComponent("00-onboarding.png"))
+        capture(main, out.appendingPathComponent("00-onboarding.png"), windowFill: true)
         settings.onboardingDone = true
         await pause(0.6)
         // The pages follow the window's appearance: each one dark, then light.
@@ -43,7 +43,7 @@ enum VOSnapshotter {
             for (i, page) in VOPage.allCases.enumerated() {
                 VOMainWindow.show(page)
                 await pause(1.0)
-                capture(main, out.appendingPathComponent(String(format: "%02d-%@-%@.png", i + 1, page.rawValue, suffix)))
+                capture(main, out.appendingPathComponent(String(format: "%02d-%@-%@.png", i + 1, page.rawValue, suffix)), windowFill: true)
             }
         }
         main.appearance = nil
@@ -242,7 +242,10 @@ enum VOSnapshotter {
     /// Draws the window's content in this process. The window server's own
     /// capture returns nothing without Screen Recording permission, which an
     /// ad-hoc build never keeps; drawing our own views needs none.
-    private static func capture(_ window: NSWindow, _ url: URL, backdrop: Bool = false, area: CGSize? = nil) {
+    /// `windowFill` lays the window's own background (in its appearance)
+    /// under pages that leave it showing through, as the window server would.
+    private static func capture(_ window: NSWindow, _ url: URL, backdrop: Bool = false, windowFill: Bool = false,
+                                area: CGSize? = nil) {
         guard let view = window.contentView,
               let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
@@ -257,11 +260,20 @@ enum VOSnapshotter {
             }
         }
         var final = img
-        if backdrop, let ctx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0,
+        if backdrop || windowFill, let ctx = CGContext(data: nil, width: img.width, height: img.height, bitsPerComponent: 8, bytesPerRow: 0,
                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
-            let colors = [CGColor(red: 0.62, green: 0.80, blue: 1, alpha: 1), CGColor(red: 0.25, green: 0.52, blue: 0.9, alpha: 1)] as CFArray
-            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
-                ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: CGFloat(img.height)), end: .zero, options: [])
+            if backdrop {
+                let colors = [CGColor(red: 0.62, green: 0.80, blue: 1, alpha: 1), CGColor(red: 0.25, green: 0.52, blue: 0.9, alpha: 1)] as CFArray
+                if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                    ctx.drawLinearGradient(g, start: CGPoint(x: 0, y: CGFloat(img.height)), end: .zero, options: [])
+                }
+            } else {
+                var fill = CGColor(gray: 0.5, alpha: 1)
+                window.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    fill = (window.backgroundColor ?? .windowBackgroundColor).cgColor
+                }
+                ctx.setFillColor(fill)
+                ctx.fill(CGRect(x: 0, y: 0, width: img.width, height: img.height))
             }
             ctx.draw(img, in: CGRect(x: 0, y: 0, width: img.width, height: img.height))
             if let composed = ctx.makeImage() { final = composed }
