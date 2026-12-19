@@ -780,6 +780,7 @@ final class AppVolumeMixer: ObservableObject {
         engineRecovery.clear(app.id)
         let clamped = Defaults.sanitizedAppVolume(volume)
         persistVolume(clamped, for: app)
+        MixerEventLog.note(app.id + " slider", "set to \(Int((clamped * 100).rounded()))%")
         if clamped > 0.001 { lastAudibleVolume[app.id] = clamped }
         if let index = apps.firstIndex(where: { $0.id == app.id }) {
             apps[index].volume = clamped
@@ -996,12 +997,15 @@ final class AppVolumeMixer: ObservableObject {
     private func applyRouting(for app: MixerApp) {
         guard !stopped else { return }
         guard !app.isBypassed else {
+            MixerEventLog.note(app.id, "left alone (bypassed)")
             discardEngine(for: app.id)
             return
         }
         guard let targetOutputDeviceUID = app.effectiveOutputDeviceUID,
               appNeedsEngine(app) else {
             // No volume or routing adjustment remains.
+            MixerEventLog.note(app.id, app.effectiveOutputDeviceUID == nil
+                ? "no tap: the app has no output device" : "no tap needed")
             discardEngine(for: app.id)
             clearPermissionIfNoActiveAdjustments()
             return
@@ -1011,10 +1015,12 @@ final class AppVolumeMixer: ObservableObject {
            engine.outputDeviceUID == targetOutputDeviceUID {
             engine.gain = MixerRoutingSupport.gain(forVolume: app.volume)
             engine.setEqualizer(MixerEqualizer.gains(for: app.persistenceID))
+            MixerEventLog.note(app.id, "level set on the running tap")
             return
         }
         // A tap needs a volume, per-app output or universal output request.
         guard rowMayBeTapped(app) else {
+            MixerEventLog.note(app.id, "no tap: nothing saved for the row")
             discardEngine(for: app.id)
             clearPermissionIfNoActiveAdjustments()
             return
@@ -1022,8 +1028,15 @@ final class AppVolumeMixer: ObservableObject {
         let configuration = MixerEngineRecovery.Configuration(
             objects: app.audioObjects,
             outputDeviceUID: targetOutputDeviceUID)
-        guard engineRecovery.allowsBuild(app.id, configuration: configuration) else { return }
-        guard #available(macOS 14.4, *), let token = builds.begin(app.id) else { return }
+        guard engineRecovery.allowsBuild(app.id, configuration: configuration) else {
+            MixerEventLog.note(app.id, "no tap: stalled taps used up their retries")
+            return
+        }
+        guard #available(macOS 14.4, *), let token = builds.begin(app.id) else {
+            MixerEventLog.note(app.id, "a tap is already being built")
+            return
+        }
+        MixerEventLog.note(app.id, "building a tap on \(app.audioObjects.count) process(es) for \(targetOutputDeviceUID)")
 
         if MixerRoutingSupport.isAirPlaySentinel(targetOutputDeviceUID) {
             // Without a listed Mac output to clock it, the engine would count
@@ -1102,10 +1115,12 @@ final class AppVolumeMixer: ObservableObject {
         // off, output device changed, a newer build for the same row) would
         // add a second live tap to the app and render its sound twice.
         guard isCurrentBuild, !stopped else {
+            MixerEventLog.note(id, "a finished tap was dropped: a newer build replaced it")
             engine?.stop()
             return
         }
         guard let engine else {
+            MixerEventLog.note(id, "the tap could not be built")
             // The tap could not be created: keeping the engine that is already
             // running beats leaving the app with none, unless it renders to a
             // device that is gone, in which case it can only mute the app.
@@ -1133,17 +1148,20 @@ final class AppVolumeMixer: ObservableObject {
         // being built, or the app's audio objects may have changed. Honor the
         // latest state, never an old tap target.
         guard let latestApp = apps.first(where: { $0.id == id }) else {
+            MixerEventLog.note(id, "a finished tap was dropped: the row is gone")
             engine.stop()
             return
         }
         guard latestApp.audioObjects == engine.tappedObjects,
               latestApp.effectiveOutputDeviceUID == engine.outputDeviceUID,
               appNeedsEngine(latestApp) else {
+            MixerEventLog.note(id, "a finished tap was dropped: the app changed while it was built")
             engine.stop()
             applyRouting(for: latestApp)
             return
         }
         engine.gain = MixerRoutingSupport.gain(forVolume: latestApp.volume)
+        MixerEventLog.note(id, "tap running at \(Int((latestApp.volume * 100).rounded()))%")
         let previous = engines.updateValue(engine, forKey: id)
         engineChangeAt[id] = CFAbsoluteTimeGetCurrent()
         // The fresh engine starts its render count over.
@@ -1158,6 +1176,7 @@ final class AppVolumeMixer: ObservableObject {
     /// Stops and forgets a row's engine when its adjustment no longer applies
     /// or the row went away, never for a rebuild.
     private func discardEngine(for id: String) {
+        if engines[id] != nil { MixerEventLog.note(id + " render", "tap removed") }
         engines.removeValue(forKey: id)?.stop()
         engineChangeAt.removeValue(forKey: id)
         objectsLostAt.removeValue(forKey: id)
@@ -1781,12 +1800,15 @@ final class AppVolumeMixer: ObservableObject {
                 if let previous = engineRenderProgress[id],
                    observation.cycles != previous.cycles {
                     engineRecovery.clear(id)
+                    MixerEventLog.note(id + " render", "rendering")
                 }
                 engineRenderProgress[id] = observation
                 nextPassDelay = min(nextPassDelay ?? recheckAfter, recheckAfter)
             case .stalled(let recheckAfter):
+                MixerEventLog.note(id + " render", "no audio rendered yet")
                 nextPassDelay = min(nextPassDelay ?? recheckAfter, recheckAfter)
             case .wedged:
+                MixerEventLog.note(id + " render", "stalled: nothing rendered while the app plays")
                 engines.removeValue(forKey: id)?.stop()
                 engineRenderProgress.removeValue(forKey: id)
                 engineChangeAt[id] = now
@@ -1794,6 +1816,7 @@ final class AppVolumeMixer: ObservableObject {
                     objects: engine.tappedObjects,
                     outputDeviceUID: engine.outputDeviceUID)
                 let shouldRetry = engineRecovery.recordFailure(id, configuration: configuration)
+                MixerEventLog.note(id, shouldRetry ? "stalled tap removed, retrying" : "stalled tap removed, no retries left")
                 if shouldRetry {
                     applyRouting(for: app)
                 }
@@ -2941,7 +2964,9 @@ private final class TapGainEngine: GainEngine {
         let description = CATapDescription(stereoMixdownOfProcesses: objects)
         description.muteBehavior = .mutedWhenTapped
         description.isPrivate = true
-        guard AudioHardwareCreateProcessTap(description, &tapID) == noErr, tapID != 0 else {
+        let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
+        guard tapStatus == noErr, tapID != 0 else {
+            MixerEventLog.note("engine", "process tap failed (\(tapStatus)) for \(objects)")
             return nil
         }
         // Started before the aggregate, so its first read runs while the
@@ -2963,6 +2988,7 @@ private final class TapGainEngine: GainEngine {
         ]
         guard AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID) == noErr,
               aggregateID != 0 else {
+            MixerEventLog.note("engine", "aggregate device failed for \(objects)")
             // Fully initialized from here, so deinit calls stop() too. One
             // stop() tears down once and leaves nothing for the second.
             aggregateID = 0
@@ -3012,6 +3038,7 @@ private final class TapGainEngine: GainEngine {
             guard frames > 0 else { return }
             cycles.increment()
         }) == noErr else {
+            MixerEventLog.note("engine", "audio callback failed for \(objects)")
             ioProc = nil
             stop()
             return nil
@@ -3024,6 +3051,7 @@ private final class TapGainEngine: GainEngine {
         levelWatch?.waitForFirstRead()
 
         guard AudioDeviceStart(aggregateID, ioProc) == noErr else {
+            MixerEventLog.note("engine", "device start failed for \(objects)")
             stop()
             return nil
         }
@@ -3220,7 +3248,9 @@ private final class AirPlayGainEngine: GainEngine {
         let description = CATapDescription(stereoMixdownOfProcesses: objects)
         description.muteBehavior = .mutedWhenTapped
         description.isPrivate = true
-        guard AudioHardwareCreateProcessTap(description, &tapID) == noErr, tapID != 0 else {
+        let tapStatus = AudioHardwareCreateProcessTap(description, &tapID)
+        guard tapStatus == noErr, tapID != 0 else {
+            MixerEventLog.note("engine", "process tap failed (\(tapStatus)) for \(objects)")
             return nil
         }
         // Started before the aggregate, so its first read runs while the
@@ -3244,6 +3274,7 @@ private final class AirPlayGainEngine: GainEngine {
         ]
         guard AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID) == noErr,
               aggregateID != 0 else {
+            MixerEventLog.note("engine", "aggregate device failed for \(objects)")
             // Not fully initialized yet, so no deinit follows: clean up here.
             levelWatch?.stop()
             AudioHardwareDestroyProcessTap(tapID)
