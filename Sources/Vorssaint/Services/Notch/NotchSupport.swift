@@ -561,6 +561,42 @@ enum NotchLayout {
         return (width - CGFloat(columns) * itemWidth) / CGFloat(columns - 1)
     }
 
+    /// A one-row rail with more columns than its width holds, laid out as
+    /// pages of whole columns: as many on a page as fit `least` wide, each
+    /// widened to fill it, so no column is ever cut at the edge and the page
+    /// dots can say how many pages there are. Nil while every column fits at
+    /// its own width; a single page when they all fit once narrowed.
+    static func railPaging(count: Int, itemWidth: CGFloat, leastItemWidth: CGFloat,
+                           spacing: CGFloat, width: CGFloat) -> NotchRailPaging? {
+        guard count > 0, width > 0, itemWidth > 0,
+              !railFits(columns: count, itemWidth: itemWidth, spacing: spacing, width: width) else { return nil }
+        let least = min(max(1, leastItemWidth), itemWidth)
+        let fitting = Int(((width + spacing) / (least + spacing)).rounded(.down))
+        let perPage = min(count, max(1, fitting))
+        let cell = (width - CGFloat(perPage - 1) * spacing) / CGFloat(perPage)
+        return NotchRailPaging(perPage: perPage, cellWidth: max(0, cell),
+                               pages: (count + perPage - 1) / perPage)
+    }
+
+    /// A paged rail's dots row, and the room it keeps from the columns above.
+    static let railPagerHeight: CGFloat = 14
+    static let railPagerSpacing: CGFloat = 4
+    /// What a paged rail takes from its columns' height for the dots.
+    static var railPagerRoom: CGFloat { railPagerHeight + railPagerSpacing }
+
+    /// The page showing when `leading` is the rail's first visible column.
+    /// A column scrolled to by hand counts for the page it is nearest.
+    static func railPage(leading: Int, perPage: Int, pages: Int) -> Int {
+        guard perPage > 0, pages > 0 else { return 0 }
+        return min(pages - 1, max(0, Int((Double(max(0, leading)) / Double(perPage)).rounded())))
+    }
+
+    /// The first column of `page`, the one turning to it brings to the edge.
+    static func railPageStart(_ page: Int, perPage: Int, pages: Int, count: Int) -> Int {
+        guard perPage > 0, pages > 0, count > 0 else { return 0 }
+        return min(count - 1, min(pages - 1, max(0, page)) * perPage)
+    }
+
     /// A tool's title spans its cell, where a shortcut's label keeps a
     /// margin, so where the rail closes its gaps each title gives up half
     /// of the closed gap on either side: neighbouring titles stay as far
@@ -3413,4 +3449,14 @@ final class NotchModuleCache {
         currentGeneration &+= 1
         cached = nil
     }
+}
+
+/// How a one-row rail splits columns that do not all fit: `perPage` whole
+/// columns of `cellWidth` on each of `pages` pages.
+struct NotchRailPaging: Equatable {
+    let perPage: Int
+    let cellWidth: CGFloat
+    let pages: Int
+
+    var isPaged: Bool { pages > 1 }
 }

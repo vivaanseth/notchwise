@@ -69,6 +69,31 @@ enum NotchTests {
                && NotchLayout.railFits(columns: 6, itemWidth: 76, spacing: 8, width: 496)
                && !NotchLayout.railFits(columns: 6, itemWidth: 76, spacing: 8, width: 495),
                "a rail spreads its items over the fewest columns its rows allow and fits once they all do")
+        // The mixer on the small island: 169 points beside the output and microphone.
+        let smallMixer = NotchLayout.railPaging(count: 3, itemWidth: 96, leastItemWidth: 76, spacing: 8, width: 169)
+        suite.expect(smallMixer == NotchRailPaging(perPage: 2, cellWidth: 80.5, pages: 2),
+                     "three apps on the small island take two pages of two whole columns, never a cut one: \(String(describing: smallMixer))")
+        suite.expect(NotchLayout.railPaging(count: 2, itemWidth: 96, leastItemWidth: 76, spacing: 8, width: 169)
+                        == NotchRailPaging(perPage: 2, cellWidth: 80.5, pages: 1)
+                     && NotchLayout.railPaging(count: 2, itemWidth: 96, leastItemWidth: 76, spacing: 8, width: 200) == nil,
+                     "apps that fit once narrowed share one page with no dots, and apps that fit as they are stay as they are")
+        suite.expect(NotchLayout.railPaging(count: 7, itemWidth: 96, leastItemWidth: 76, spacing: 8, width: 329)
+                        .map { $0.perPage == 4 && $0.pages == 2 && $0.cellWidth >= 76 } == true
+                     && NotchLayout.railPaging(count: 3, itemWidth: 96, leastItemWidth: 76, spacing: 8, width: 40)
+                        .map { $0.perPage == 1 && $0.pages == 3 } == true
+                     && NotchLayout.railPaging(count: 0, itemWidth: 96, leastItemWidth: 76, spacing: 8, width: 169) == nil,
+                     "a page holds as many columns as fit at their least width, and always at least one")
+        suite.expect(NotchLayout.railPage(leading: 0, perPage: 2, pages: 2) == 0
+                     && NotchLayout.railPage(leading: 2, perPage: 2, pages: 2) == 1
+                     && NotchLayout.railPage(leading: 1, perPage: 3, pages: 3) == 0
+                     && NotchLayout.railPage(leading: 2, perPage: 3, pages: 3) == 1
+                     && NotchLayout.railPage(leading: 99, perPage: 2, pages: 2) == 1
+                     && NotchLayout.railPage(leading: -4, perPage: 2, pages: 2) == 0,
+                     "the dots follow the page nearest the first column in view")
+        suite.expect(NotchLayout.railPageStart(1, perPage: 2, pages: 2, count: 3) == 2
+                     && NotchLayout.railPageStart(5, perPage: 2, pages: 2, count: 3) == 2
+                     && NotchLayout.railPageStart(-1, perPage: 2, pages: 2, count: 3) == 0,
+                     "turning a page brings its first column to the edge")
         let compact = NotchGeometry(screen: CGRect(x: 0, y: 0, width: 1440, height: 900), safeAreaTop: 32, cameraWidth: 180)
         suite.expect(compact.toolFlow(count: 8) == .rows(columns: 4) && compact.toolFlow(count: 12) == .columns(rows: 2),
                      "the launcher's arrows read across the rows that fit and follow the columns once the rail scrolls")

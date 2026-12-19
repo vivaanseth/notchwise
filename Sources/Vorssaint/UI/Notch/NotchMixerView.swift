@@ -25,7 +25,21 @@ struct NotchMixerView: View {
     @Environment(\.notchSettingsPreview) private var preview
     private static let masterWidth: CGFloat = 72
     private static let columnWidth: CGFloat = 96
-    private var faderHeight: CGFloat { max(NotchLayout.mixerMinimumHeight, size.height) }
+    /// How narrow an app's column gets before the rest go to another page:
+    /// its icon and menu, and its level between two smaller buttons.
+    private static let leastColumnWidth: CGFloat = 76
+    private static let columnSpacing: CGFloat = 8
+    /// The faders' height, less the dots' row while the apps take pages, so
+    /// the output and microphone tracks stay level with the apps'.
+    private var faderHeight: CGFloat {
+        max(NotchLayout.mixerMinimumHeight, size.height) - (paging?.isPaged == true ? NotchLayout.railPagerRoom : 0)
+    }
+    private var railWidth: CGFloat { max(0, size.width - leadingWidth - 21) }
+    /// Nil while every app fits at its own width.
+    private var paging: NotchRailPaging? {
+        NotchLayout.railPaging(count: apps.count, itemWidth: Self.columnWidth, leastItemWidth: Self.leastColumnWidth,
+                               spacing: Self.columnSpacing, width: railWidth)
+    }
     /// A microphone that reports no level has nothing to fade, as in the options.
     private var showsMicrophone: Bool { input.inputVolume != nil }
     private var leadingWidth: CGFloat { showsMicrophone ? Self.masterWidth * 2 + 10 : Self.masterWidth }
@@ -95,13 +109,25 @@ struct NotchMixerView: View {
             permission
         } else if apps.isEmpty {
             NotchEmptyView(symbol: NotchModule.mixer.symbol, message: l10n.s.mixerEmpty)
+        } else if let paging {
+            let apps = apps
+            let ids = apps.compactMap(\.persistenceID)
+            NotchPagedRail(items: apps, paging: paging, width: railWidth, spacing: Self.columnSpacing) { app in
+                column(app, ids: ids, compact: paging.cellWidth < Self.columnWidth)
+            }
         } else {
             let apps = apps
             let ids = apps.compactMap(\.persistenceID)
-            NotchRail(items: apps, rows: 1, itemWidth: Self.columnWidth,
-                      width: size.width - leadingWidth - 21) { app in
+            NotchRail(items: apps, rows: 1, itemWidth: Self.columnWidth, width: railWidth) { app in
+                column(app, ids: ids, compact: false)
+            }
+        }
+    }
+
+    private func column(_ app: MixerApp, ids: [String], compact: Bool) -> some View {
                 NotchAppFader(app: app, height: faderHeight, editingVolumeID: $editingVolumeID,
                               isPinned: arrangement.isPinned(app.persistenceID),
+                              compact: compact,
                               togglePin: { updateArrangement { $0.togglePin(app.persistenceID ?? "") } },
                               moveBack: moveAction(for: app, offset: -1, ids: ids),
                               moveForward: moveAction(for: app, offset: 1, ids: ids))
@@ -120,8 +146,6 @@ struct NotchMixerView: View {
                         },
                         sideways: true))
                     .help(app.name + "\n" + FeatureStrings.mixer(l10n.language).arrange)
-            }
-        }
     }
 
     private func updateArrangement(_ change: (inout MixerAppArrangement) -> Void) {
@@ -487,9 +511,13 @@ private struct NotchAppFader: View {
     let height: CGFloat
     @Binding var editingVolumeID: String?
     let isPinned: Bool
+    /// A column narrowed to fit more apps on a page: smaller reset and mute
+    /// buttons beside its level.
+    var compact = false
     let togglePin: () -> Void
     let moveBack: (() -> Void)?
     let moveForward: (() -> Void)?
+    private var buttonWidth: CGFloat { compact ? 22 : 28 }
     @ObservedObject private var mixer = AppVolumeMixer.shared
     @ObservedObject private var l10n = L10n.shared
     @State private var showingEqualizer = false
@@ -546,7 +574,7 @@ private struct NotchAppFader: View {
                         Image(systemName: "arrow.counterclockwise")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(boosting ? Color.orange : Color.secondary)
-                            .frame(width: 28, height: 28)
+                            .frame(width: buttonWidth, height: 28)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(NotchButtonStyle(cornerRadius: 5))
@@ -560,7 +588,7 @@ private struct NotchAppFader: View {
                         Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(muted ? Color.red : Color.secondary)
-                            .frame(width: 28, height: 28)
+                            .frame(width: buttonWidth, height: 28)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(NotchButtonStyle(cornerRadius: 5))
