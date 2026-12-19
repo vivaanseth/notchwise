@@ -1011,7 +1011,8 @@ final class AppVolumeMixer: ObservableObject {
             return
         }
         if let engine = engines[app.id],
-           engine.tappedObjects == app.audioObjects,
+           MixerRoutingSupport.tapFits(tapped: engine.tappedObjects, objects: app.audioObjects,
+                                       isPlaying: app.isPlaying),
            engine.outputDeviceUID == targetOutputDeviceUID {
             engine.gain = MixerRoutingSupport.gain(forVolume: app.volume)
             engine.setEqualizer(MixerEqualizer.gains(for: app.persistenceID))
@@ -1152,7 +1153,8 @@ final class AppVolumeMixer: ObservableObject {
             engine.stop()
             return
         }
-        guard latestApp.audioObjects == engine.tappedObjects,
+        guard MixerRoutingSupport.tapFits(tapped: engine.tappedObjects, objects: latestApp.audioObjects,
+                                          isPlaying: latestApp.isPlaying),
               latestApp.effectiveOutputDeviceUID == engine.outputDeviceUID,
               appNeedsEngine(latestApp) else {
             MixerEventLog.note(id, "a finished tap was dropped: the app changed while it was built")
@@ -1299,7 +1301,10 @@ final class AppVolumeMixer: ObservableObject {
                 // discard that established path as the gain returns to unity.
                 guard universalUID != nil,
                       app.universalOutputRouteUID == universalUID
-                        || engines[app.id]?.tappedObjects == app.audioObjects else { return nil }
+                        || engines[app.id].map({ MixerRoutingSupport.tapFits(tapped: $0.tappedObjects,
+                                                                              objects: app.audioObjects,
+                                                                              isPlaying: app.isPlaying) }) == true
+                else { return nil }
                 return (app.id, app.audioObjects)
             }),
             showFinder: UserDefaults.standard.bool(forKey: DefaultsKey.mixerShowFinder),
@@ -1451,6 +1456,7 @@ final class AppVolumeMixer: ObservableObject {
         } ?? [] : Set<AudioObjectID>()
         var groups: [pid_t: [AudioObjectID]] = [:]
         var playing: Set<pid_t> = []
+        var sounding: Set<AudioObjectID> = []
         var bypassed: Set<pid_t> = []
         var bundleHints: [pid_t: String] = [:]
         let processObjects = audioProcessObjects()
@@ -1477,7 +1483,10 @@ final class AppVolumeMixer: ObservableObject {
 
             var running: UInt32 = 0
             _ = Self.read(object, kAudioProcessPropertyIsRunningOutput, &running)
-            if running != 0 { playing.insert(owner) }
+            if running != 0 {
+                playing.insert(owner)
+                sounding.insert(object)
+            }
 
             groups[owner, default: []].append(object)
             if bundleHints[owner] == nil {
@@ -1511,7 +1520,8 @@ final class AppVolumeMixer: ObservableObject {
                                  persistenceID: identity.persistenceID,
                                  ownerPid: owner,
                                  name: name,
-                                 audioObjects: objects.sorted(),
+                                 audioObjects: MixerRoutingSupport.tapObjects(all: objects.sorted(),
+                                                                              sounding: sounding),
                                  isPlaying: playing.contains(owner),
                                  isBypassed: isBypassed,
                                  supportsVolumeOverride: MixerRoutingSupport.needsScreenSharingProtection(
@@ -1615,7 +1625,10 @@ final class AppVolumeMixer: ObservableObject {
             }
 
             let existing = merged[index]
-            let audioObjects = Array(Set(existing.audioObjects).union(app.audioObjects)).sorted()
+            let audioObjects = MixerRoutingSupport.mergedTapObjects(existing.audioObjects,
+                                                                     firstPlaying: existing.isPlaying,
+                                                                     app.audioObjects,
+                                                                     secondPlaying: app.isPlaying)
             merged[index] = MixerApp(id: existing.id,
                                      persistenceID: existing.persistenceID,
                                      ownerPid: existing.ownerPid,
@@ -1835,7 +1848,8 @@ final class AppVolumeMixer: ObservableObject {
             // and objects, so that clock is checked on its own. Only that:
             // an engine on a default the list hides is otherwise left alone.
             let clockIsGone = engine.clockDeviceUID.map { !listedUIDs.contains($0) } == true
-            guard engine.tappedObjects != app.audioObjects
+            guard !MixerRoutingSupport.tapFits(tapped: engine.tappedObjects, objects: app.audioObjects,
+                                               isPlaying: app.isPlaying)
                 || engine.outputDeviceUID != app.effectiveOutputDeviceUID
                 || !appNeedsEngine(app)
                 || clockIsGone else { continue }

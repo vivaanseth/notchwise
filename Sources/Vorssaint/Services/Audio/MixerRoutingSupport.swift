@@ -645,6 +645,38 @@ enum MixerRoutingSupport {
         case wedged
     }
 
+    /// The processes of an app its tap is built from: those sending sound
+    /// now, or all of them while none does, so a tap exists before the app
+    /// plays. A stereo mixdown that also holds one of the app's idle
+    /// processes stays silent while the others play (Edge's main process and
+    /// a spare helper beside the helper that plays, macOS 14.7): the engine
+    /// renders nothing, is torn down as stalled, and the app plays at full
+    /// volume with its slider doing nothing. The island's level bars follow
+    /// the same rule (`NotchAudioLevelSupport.tapProcesses`).
+    static func tapObjects<Object: Hashable>(all: [Object], sounding: Set<Object>) -> [Object] {
+        let playing = all.filter(sounding.contains)
+        return playing.isEmpty ? all : playing
+    }
+
+    /// Whether a tap built from `tapped` still serves an app whose tap would
+    /// now be built from `objects`. An app that went quiet asks for all of its
+    /// processes again, and its tap is kept as long as those still include
+    /// every process it holds: rebuilding on each pause would cut the next
+    /// note, and the tap is rebuilt anyway once sound starts elsewhere.
+    static func tapFits<Object: Hashable>(tapped: [Object], objects: [Object], isPlaying: Bool) -> Bool {
+        if tapped == objects { return true }
+        return !isPlaying && !tapped.isEmpty && Set(tapped).isSubset(of: objects)
+    }
+
+    /// The processes two rows of one app tap together. A playing row holds
+    /// only its sounding processes and a quiet one all of its idle ones, so
+    /// mixing them would put idle processes back in the tap.
+    static func mergedTapObjects<Object: Hashable & Comparable>(_ first: [Object], firstPlaying: Bool,
+                                                                _ second: [Object], secondPlaying: Bool) -> [Object] {
+        if firstPlaying != secondPlaying { return firstPlaying ? first : second }
+        return Array(Set(first).union(second)).sorted()
+    }
+
     /// How long a live engine may go without a single render callback, while
     /// its app is playing, before it counts as wedged. A healthy aggregate
     /// runs its IO proc continuously once started (hundreds of callbacks per

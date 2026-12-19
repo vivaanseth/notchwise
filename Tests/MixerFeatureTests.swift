@@ -14,6 +14,7 @@ import VMStatisticsCompat
 enum MixerFeatureTests {
     static func run(_ suite: TestSuite) {
         likelyAudioOrder(suite)
+        soundingProcessTaps(suite)
         let switcherOnly = MixerRoutingSupport.observationNeeds {
             $0 == .soundOutputSwitcher
         }
@@ -1790,5 +1791,51 @@ extension MixerFeatureTests {
                                      encoding: .utf8)) ?? ""
         suite.expect(mixerCode.contains("let next = orderedByLikelyAudio(applyingCurrentVolumes(to: readApps))"),
                      "the mixer publishes its rows in likely-audio order, for the island and the panel alike")
+    }
+
+    static func soundingProcessTaps(_ suite: TestSuite) {
+        // Edge: its main process, the helper that plays and a spare helper.
+        let edge: [UInt32] = [173, 174, 177]
+        suite.expect(MixerRoutingSupport.tapObjects(all: edge, sounding: [174]) == [174],
+                     "a tap holds only the processes sending sound: one idle process beside them silences the mixdown")
+        suite.expect(MixerRoutingSupport.tapObjects(all: edge, sounding: [174, 177]) == [174, 177],
+                     "every process sending sound is tapped")
+        suite.expect(MixerRoutingSupport.tapObjects(all: edge, sounding: []) == edge,
+                     "an app that is quiet is tapped whole, so its volume applies from the first sound")
+        suite.expect(MixerRoutingSupport.tapObjects(all: edge, sounding: [999]) == edge,
+                     "another app's sound does not narrow this app's tap")
+
+        suite.expect(MixerRoutingSupport.tapFits(tapped: [174], objects: [174], isPlaying: true),
+                     "a tap on the processes still playing is kept")
+        suite.expect(!MixerRoutingSupport.tapFits(tapped: edge, objects: [174], isPlaying: true),
+                     "a tap built before the app played is rebuilt around the process that plays")
+        suite.expect(!MixerRoutingSupport.tapFits(tapped: [174], objects: [177], isPlaying: true),
+                     "sound moving to another helper rebuilds the tap around it")
+        suite.expect(MixerRoutingSupport.tapFits(tapped: [174], objects: edge, isPlaying: false),
+                     "a pause keeps the tap, so the next note is not cut by a rebuild")
+        suite.expect(!MixerRoutingSupport.tapFits(tapped: [174], objects: [173, 177], isPlaying: false),
+                     "a quiet app whose tapped process quit is tapped again")
+        suite.expect(!MixerRoutingSupport.tapFits(tapped: [], objects: edge, isPlaying: false),
+                     "an empty tap never stands in for one")
+
+        suite.expect(MixerRoutingSupport.mergedTapObjects([174], firstPlaying: true, [300, 301], secondPlaying: false) == [174]
+                     && MixerRoutingSupport.mergedTapObjects([300], firstPlaying: false, [177], secondPlaying: true) == [177],
+                     "merging a playing row with a quiet one keeps only the processes sending sound")
+        suite.expect(MixerRoutingSupport.mergedTapObjects([174], firstPlaying: true, [177], secondPlaying: true) == [174, 177]
+                     && MixerRoutingSupport.mergedTapObjects([301], firstPlaying: false, [300], secondPlaying: false) == [300, 301],
+                     "rows alike in sound merge all their processes")
+
+        let mixerCode = (try? String(contentsOfFile: "Sources/Vorssaint/Services/Audio/AppVolumeMixer.swift",
+                                     encoding: .utf8)) ?? ""
+        suite.expect(mixerCode.contains("audioObjects: MixerRoutingSupport.tapObjects(all: objects.sorted(),")
+                     && mixerCode.contains("sounding.insert(object)"),
+                     "each row is tapped through only its processes sending sound")
+        suite.expect(mixerCode.components(separatedBy: "MixerRoutingSupport.tapFits(tapped: engine.tappedObjects").count - 1 == 3
+                     && !mixerCode.contains("engine.tappedObjects == app.audioObjects")
+                     && !mixerCode.contains("engine.tappedObjects != app.audioObjects")
+                     && !mixerCode.contains("latestApp.audioObjects == engine.tappedObjects"),
+                     "routing, a finished build and the engine check all decide whether a tap still fits the same way")
+        suite.expect(mixerCode.contains("MixerRoutingSupport.mergedTapObjects(existing.audioObjects,"),
+                     "rows of one app merge their taps without bringing idle processes back")
     }
 }
