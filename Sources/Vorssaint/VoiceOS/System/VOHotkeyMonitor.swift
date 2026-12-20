@@ -76,6 +76,10 @@ final class VOHotkeyMonitor {
 
     /// Whether holding the dictation or assistant key starts listening.
     var triggersEnabled: () -> Bool = { true }
+    /// Whether a press of the assistant key may start it, read as the key
+    /// goes down. A press it refuses is not tracked, so letting go of the
+    /// key does nothing either.
+    var agentTriggerEnabled: () -> Bool = { true }
 
     private func isDictationKey(_ e: NSEvent) -> (matches: Bool, down: Bool) {
         // A modifier Vorssaint's Super Key has taken stays Super Key's.
@@ -162,6 +166,7 @@ final class VOHotkeyMonitor {
             return
         }
         if k.down && !agentKeyDown {
+            guard agentTriggerEnabled() else { return }
             agentKeyDown = true
             let work = DispatchWorkItem { [weak self] in
                 guard let self, self.agentKeyDown else { return }

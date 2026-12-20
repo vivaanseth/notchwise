@@ -49,6 +49,24 @@ enum NotchCustomizationTests {
                      "removing the assistant keeps the home and its dashboard")
         NotchCustomization.restore(.page(.voice), in: defaults)
 
+        // The assistant's key starts it only with the island open, so a ⌘
+        // held for a shortcut in another app never opens it.
+        suite.expect(!NotchSupport.assistantKeyStartsListening(islandOpen: false, assistantShowing: false),
+                     "with the island closed, holding the assistant's key does nothing")
+        suite.expect(NotchSupport.assistantKeyStartsListening(islandOpen: true, assistantShowing: false)
+                     && NotchSupport.assistantKeyStartsListening(islandOpen: false, assistantShowing: true),
+                     "with the island open, or the assistant already showing, the key starts it listening")
+        let hotkeyCode = (try? String(contentsOfFile: "Sources/Vorssaint/VoiceOS/System/VOHotkeyMonitor.swift",
+                                      encoding: .utf8)) ?? ""
+        let runtimeCode = (try? String(contentsOfFile: "Sources/Vorssaint/VoiceOS/App/VORuntime.swift",
+                                       encoding: .utf8)) ?? ""
+        suite.expect(hotkeyCode.contains("if k.down && !agentKeyDown {\n            guard agentTriggerEnabled() else { return }\n            agentKeyDown = true\n")
+                     && runtimeCode.contains("NotchSupport.assistantKeyStartsListening(islandOpen: NotchService.shared.expanded,")
+                     && runtimeCode.contains("assistantShowing: agent.expanded)"),
+                     "the assistant's key is checked against the open island as it goes down")
+        suite.expect(hotkeyCode.components(separatedBy: "agentTriggerEnabled()").count - 1 == 1,
+                     "dictation's key keeps working with the island closed")
+
         // A removed page takes every way into it along: Battery's tile and shortcut go with its page.
         NotchCustomization.remove(.page(.battery), in: defaults)
         suite.expect(!NotchControlItem.battery.isAvailable(in: defaults)

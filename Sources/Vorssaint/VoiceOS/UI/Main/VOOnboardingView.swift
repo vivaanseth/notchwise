@@ -170,7 +170,7 @@ struct VOOnboardingView: View {
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(VOStyle.separator, lineWidth: 1))
             HStack(spacing: 8) {
-                Text("Then hold").foregroundColor(Color.secondary)
+                Text("Then open the island and hold").foregroundColor(Color.secondary)
                 VOKeyCap(label: settings.agentTrigger.keycap, onPage: true)
                 Text("(\(settings.agentTrigger.label)) to ask the assistant anything.").foregroundColor(Color.secondary)
             }

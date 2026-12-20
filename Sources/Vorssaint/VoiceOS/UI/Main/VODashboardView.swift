@@ -35,7 +35,7 @@ struct VODashboardView: View {
                     modeCard(symbol: "mic", title: "Dictation Mode", key: settings.dictationTrigger == .fn ? "fn" : settings.dictationTrigger.label,
                              line: "in any text field", sub: "Speak naturally, polished text appears.")
                     modeCard(symbol: "sparkles", title: "Assistant Mode", key: settings.agentTrigger.keycap,
-                             line: "to speak", sub: "Ask anything, or trigger an action in Messages, Mail, Calendar and more.")
+                             line: "with the island open", sub: "Ask anything, or trigger an action in Messages, Mail, Calendar and more.")
                 }
                 .fixedSize(horizontal: false, vertical: true)
 

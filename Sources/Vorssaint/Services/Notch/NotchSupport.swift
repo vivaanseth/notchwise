@@ -2006,6 +2006,15 @@ enum NotchSupport {
                 .contains(Substring(NotchModule.voice.rawValue))
     }
 
+    /// Whether holding the assistant's key starts it listening: only while
+    /// the island is open, or the assistant already shows. The key is a
+    /// modifier held for shortcuts all day, and the assistant opening over
+    /// whatever was being done got in the way. Dictation's key is not gated:
+    /// it types where the cursor is, in any app.
+    static func assistantKeyStartsListening(islandOpen: Bool, assistantShowing: Bool) -> Bool {
+        islandOpen || assistantShowing
+    }
+
     /// The island's pages in order. Every layout pass and click asks for
     /// them, many times over, so the standard defaults' answer is kept until
     /// any setting changes; other defaults are read each time.

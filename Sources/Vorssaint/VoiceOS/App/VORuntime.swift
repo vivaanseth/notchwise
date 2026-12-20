@@ -131,6 +131,12 @@ final class VORuntime: NSObject {
         // Removed from the island, the assistant stops listening for its keys,
         // and so never opens Ollama either.
         hotkeys.triggersEnabled = { NotchSupport.showsAssistant() }
+        // The assistant's key only works with the island open, so holding
+        // ⌘ for a shortcut in another app never opens the assistant.
+        hotkeys.agentTriggerEnabled = {
+            NotchSupport.assistantKeyStartsListening(islandOpen: NotchService.shared.expanded,
+                                                     assistantShowing: agent.expanded)
+        }
         hotkeys.onDictationStart = { if !agent.expanded || agent.phase != .listening { dictation.begin() } }
         hotkeys.onDictationStop = { dictation.finish() }
         hotkeys.onDictationCancel = { dictation.cancel() }

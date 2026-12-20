@@ -58,6 +58,8 @@ struct VOAssistantSettingsView: View {
                     Spacer()
                     VOSegmentedPill(options: VOAssistantTrigger.allCases.map { ($0, $0.label) }, selection: $settings.agentTrigger)
                 }
+                Text("Works while the island is open, so the key stays free for shortcuts everywhere else.")
+                    .font(.caption).foregroundColor(Color.secondary)
                 if let note = VOHotkeyConflicts.note(for: settings.agentTrigger.keyCodes) {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundColor(Color.orange)
