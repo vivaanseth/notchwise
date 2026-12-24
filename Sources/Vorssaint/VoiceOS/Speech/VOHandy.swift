@@ -190,6 +190,7 @@ final class VOHandyEngine: @unchecked Sendable {
         idle?.cancel()
         idle = nil
         try? input?.close()
+        try? output?.close()
         if let running = process, running.isRunning {
             DispatchQueue.global().asyncAfter(deadline: .now() + 2) { if running.isRunning { running.terminate() } }
         }
@@ -233,8 +234,12 @@ final class VOHandyModelDownload: NSObject, ObservableObject, URLSessionDownload
             if status == 200 {
                 let destination = VOStorage.modelsDirectory.appendingPathComponent(VOHandy.modelFileName)
                 try? FileManager.default.removeItem(at: destination)
-                do { try FileManager.default.moveItem(at: staged, to: destination) } catch { self.error = error.localizedDescription }
+                do { try FileManager.default.moveItem(at: staged, to: destination) } catch {
+                    try? FileManager.default.removeItem(at: staged)
+                    self.error = error.localizedDescription
+                }
             } else {
+                try? FileManager.default.removeItem(at: staged)
                 error = "Download failed (HTTP \(status))"
             }
             progress = nil

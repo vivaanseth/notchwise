@@ -397,12 +397,19 @@ final class VOModelDownloader: NSObject, ObservableObject, URLSessionDownloadDel
         try? FileManager.default.removeItem(at: staged)
         try? FileManager.default.moveItem(at: location, to: staged)
         MainActor.assumeIsolated {
-            guard let m = tasks[id] else { return }
+            guard let m = tasks[id] else {
+                try? FileManager.default.removeItem(at: staged)
+                return
+            }
             if status == 200 {
                 let dest = VOStorage.modelsDirectory.appendingPathComponent(m.fileName)
                 try? FileManager.default.removeItem(at: dest)
-                do { try FileManager.default.moveItem(at: staged, to: dest) } catch { errors[m] = error.localizedDescription }
+                do { try FileManager.default.moveItem(at: staged, to: dest) } catch {
+                    try? FileManager.default.removeItem(at: staged)
+                    errors[m] = error.localizedDescription
+                }
             } else {
+                try? FileManager.default.removeItem(at: staged)
                 errors[m] = "Download failed (HTTP \(status))"
             }
             progress[m] = nil
