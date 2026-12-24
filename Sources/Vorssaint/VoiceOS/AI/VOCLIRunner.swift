@@ -139,13 +139,21 @@ enum VOCLIRunner {
                 do {
                     try process.run()
                 } catch {
+                    timer.cancel()
+                    outPipe.fileHandleForReading.readabilityHandler = nil
+                    errPipe.fileHandleForReading.readabilityHandler = nil
+                    try? outPipe.fileHandleForReading.close()
+                    try? errPipe.fileHandleForReading.close()
+                    if stdin != nil {
+                        try? inPipe.fileHandleForWriting.close()
+                    }
                     cont.resume(throwing: VOError("Couldn't launch \(executable): \(error.localizedDescription)"))
                     return
                 }
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
                 if let stdin {
                     DispatchQueue.global().async {
-                        inPipe.fileHandleForWriting.write(stdin)
+                        try? inPipe.fileHandleForWriting.write(contentsOf: stdin)
                         try? inPipe.fileHandleForWriting.close()
                     }
                 }

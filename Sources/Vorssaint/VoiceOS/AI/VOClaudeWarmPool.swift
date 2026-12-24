@@ -28,7 +28,16 @@ final class VOClaudeProc: @unchecked Sendable {
         outPipe.fileHandleForReading.readabilityHandler = { [weak self] h in self?.ingest(h.availableData) }
         errPipe.fileHandleForReading.readabilityHandler = { [weak self] h in self?.appendErr(h.availableData) }
         process.terminationHandler = { [weak self] p in self?.finished(p.terminationStatus) }
-        try process.run()
+        do {
+            try process.run()
+        } catch {
+            outPipe.fileHandleForReading.readabilityHandler = nil
+            errPipe.fileHandleForReading.readabilityHandler = nil
+            try? outPipe.fileHandleForReading.close()
+            try? errPipe.fileHandleForReading.close()
+            try? inPipe.fileHandleForWriting.close()
+            throw error
+        }
     }
 
     var isAlive: Bool { process.isRunning }
@@ -46,7 +55,7 @@ final class VOClaudeProc: @unchecked Sendable {
     func send(_ data: Data) {
         let fh = inPipe.fileHandleForWriting
         DispatchQueue.global().async {
-            fh.write(data)
+            try? fh.write(contentsOf: data)
             try? fh.close()
         }
     }
