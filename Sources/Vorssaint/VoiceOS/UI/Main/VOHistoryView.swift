@@ -5,6 +5,7 @@ import SwiftUI
 
 struct VOHistoryView: View {
     @ObservedObject private var history = VOHistoryStore.shared
+    @ObservedObject private var settings = VOSettings.shared
     @State private var query = ""
     @State private var filter: VOSessionMode? = nil
     @State private var expanded: UUID?
@@ -62,7 +63,7 @@ struct VOHistoryView: View {
                     if history.items.isEmpty {
                         HStack(spacing: 6) {
                             Text("Press").foregroundColor(Color.secondary)
-                            VOKeyCap(label: "fn", onPage: true)
+                            VOKeyCap(label: settings.dictationTrigger.displayLabel(customShortcut: settings.dictationCustomShortcut), onPage: true)
                             Text("and start speaking.").foregroundColor(Color.secondary)
                         }
                         .font(.body)

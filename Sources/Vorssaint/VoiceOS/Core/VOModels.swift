@@ -244,14 +244,18 @@ enum VOWhisperModel: String, CaseIterable, Identifiable, Codable {
 // MARK: - Shortcuts
 
 enum VODictationTrigger: String, Codable, CaseIterable, Identifiable {
-    case fn, rightOption, rightControl
+    case fn, rightOption, rightControl, custom
     var id: String { rawValue }
     var label: String {
         switch self {
         case .fn: return "fn"
         case .rightOption: return "right ⌥"
         case .rightControl: return "right ⌃"
+        case .custom: return "Custom"
         }
+    }
+    func displayLabel(customShortcut: GlobalShortcut?) -> String {
+        self == .custom ? (customShortcut?.displayString ?? "Custom") : label
     }
 }
 

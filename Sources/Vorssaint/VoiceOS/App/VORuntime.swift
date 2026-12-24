@@ -45,6 +45,16 @@ final class VORuntime: NSObject {
         if !harness {
             wireHotkeys()
             hotkeys.start()
+            settings.$dictationTrigger.dropFirst().removeDuplicates()
+                .sink { [weak self] _ in
+                    DispatchQueue.main.async { self?.hotkeys.syncCustomShortcutTap() }
+                }
+                .store(in: &bag)
+            settings.$customDictationShortcut.dropFirst().removeDuplicates()
+                .sink { [weak self] _ in
+                    DispatchQueue.main.async { self?.hotkeys.syncCustomShortcutTap() }
+                }
+                .store(in: &bag)
             VOPermissions.shared.startPolling()
             NotificationCenter.default.publisher(for: .voAccessibilityGranted)
                 .sink { [weak self] _ in

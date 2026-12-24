@@ -38,6 +38,14 @@ enum VOHotkeyConflicts {
         let name = FeatureStrings.superKey(L10n.shared.language).sourceLabel(source)
         return "Notchwise's Super Key uses \(name), so Notchwise doesn't listen on it. Choose another key here, or another Super Key key in Settings → Super Key."
     }
+
+    /// The note beside a custom dictation shortcut that collides with another Notchwise shortcut.
+    static func note(for shortcut: GlobalShortcut) -> String? {
+        if let role = GlobalShortcutRole.conflict(for: shortcut, excluding: nil) {
+            return "Already used by \(role.title(L10n.shared.s)). Choose another shortcut so both work."
+        }
+        return nil
+    }
 }
 
 extension VODictationTrigger {
@@ -46,6 +54,7 @@ extension VODictationTrigger {
         case .fn: return [63, 179]
         case .rightOption: return [61]
         case .rightControl: return [62]
+        case .custom: return []
         }
     }
 }

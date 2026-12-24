@@ -158,7 +158,7 @@ struct VOOnboardingView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 8) {
                 Text("Press").font(.title2.bold())
-                VOKeyCap(label: settings.dictationTrigger == .fn ? "fn" : settings.dictationTrigger.label, size: 16, onPage: true)
+                VOKeyCap(label: settings.dictationTrigger.displayLabel(customShortcut: settings.dictationCustomShortcut), size: 16, onPage: true)
                 Text("and start speaking.").font(.title2.bold())
             }
             Text("Click in the box, hold the key, say something, and let go.").font(.body).foregroundColor(Color.secondary)

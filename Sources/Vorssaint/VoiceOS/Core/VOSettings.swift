@@ -23,8 +23,13 @@ final class VOSettings: ObservableObject {
 
     // Shortcuts
     @Published var dictationTrigger: VODictationTrigger { didSet { d.set(dictationTrigger.rawValue, forKey: Self.prefix + "dictationTrigger") } }
+    @Published var customDictationShortcut: String { didSet { d.set(customDictationShortcut, forKey: Self.prefix + "customDictationShortcut") } }
     @Published var agentTrigger: VOAssistantTrigger { didSet { d.set(agentTrigger.rawValue, forKey: Self.prefix + "agentTrigger") } }
     @Published var doubleTapHandsFree: Bool { didSet { d.set(doubleTapHandsFree, forKey: Self.prefix + "doubleTapHandsFree") } }
+
+    var dictationCustomShortcut: GlobalShortcut? {
+        GlobalShortcut(storageValue: customDictationShortcut)
+    }
 
     // Dictation
     @Published var languageCode: String { didSet { d.set(languageCode, forKey: Self.prefix + "languageCode") } }
@@ -77,6 +82,7 @@ final class VOSettings: ObservableObject {
         memories = Self.load([String].self, "memories", d) ?? []
 
         dictationTrigger = VODictationTrigger(rawValue: d.string(forKey: Self.prefix + "dictationTrigger") ?? "") ?? .fn
+        customDictationShortcut = d.string(forKey: Self.prefix + "customDictationShortcut") ?? ""
         agentTrigger = VOAssistantTrigger(rawValue: d.string(forKey: Self.prefix + "agentTrigger") ?? "") ?? .rightCommand
         doubleTapHandsFree = d.object(forKey: Self.prefix + "doubleTapHandsFree") as? Bool ?? true
 

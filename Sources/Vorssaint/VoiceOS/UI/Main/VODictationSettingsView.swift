@@ -12,6 +12,7 @@ struct VODictationSettingsView: View {
     @State private var newWritten = ""
     @State private var mics: [VOAudioDevices.Device] = []
     @State private var modelsTick = 0
+    @State private var customShortcutError: String?
 
     private let languages: [(String, String)] = [
         ("en-US", "English (US)"), ("en-GB", "English (UK)"), ("en-AU", "English (Australia)"), ("en-IN", "English (India)"),
@@ -24,6 +25,47 @@ struct VODictationSettingsView: View {
             VOCard {
                 VOCardHeader(symbol: "keyboard", title: "Shortcut", subtitle: "Hold the key, speak, let go. Your words land wherever the cursor is.") {
                     VOSegmentedPill(options: VODictationTrigger.allCases.map { ($0, $0.label) }, selection: $settings.dictationTrigger)
+                }
+                if settings.dictationTrigger == .custom {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Custom shortcut").font(.body)
+                            Text("Use a key combination (like ⌥Space or ⌃⇧D) or a function key (F1–F20).")
+                                .font(.caption).foregroundColor(Color.secondary)
+                        }
+                        Spacer()
+                        ShortcutRecorderButton(
+                            shortcut: settings.dictationCustomShortcut ?? GlobalShortcut(keyCode: 49, modifiers: [.option]),
+                            isEnabled: true,
+                            waitingTitle: "Press keys…",
+                            emptyTitle: settings.dictationCustomShortcut == nil ? "Record shortcut" : nil,
+                            clearAction: {
+                                settings.customDictationShortcut = ""
+                                customShortcutError = nil
+                            },
+                            notCapturedAction: {
+                                customShortcutError = "That shortcut was handled by macOS before Notchwise saw it."
+                            },
+                            recordingChanged: { recording in
+                                if recording { customShortcutError = nil }
+                            },
+                            invalidAction: {
+                                customShortcutError = "Include ⌃, ⌥ or ⌘ with a key, or choose a function key (F1–F20)."
+                            },
+                            captureAction: { shortcut in
+                                settings.customDictationShortcut = shortcut.storageValue
+                                customShortcutError = nil
+                            }
+                        )
+                        .frame(width: 140)
+                    }
+                    if let customShortcutError {
+                        Label(customShortcutError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundColor(Color.orange)
+                    } else if let shortcut = settings.dictationCustomShortcut, let note = VOHotkeyConflicts.note(for: shortcut) {
+                        Label(note, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundColor(Color.orange)
+                    }
                 }
                 if let note = VOHotkeyConflicts.note(for: settings.dictationTrigger.keyCodes) {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
