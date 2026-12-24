@@ -129,7 +129,7 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
         streaming = false
         guard VOSettings.shared.agentVoiceEnabled, !text.isEmpty else {
             currentText = text
-            spokenUpTo = text.count
+            spokenUpTo = text.utf16.count
             completion?()
             return
         }
@@ -168,7 +168,7 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
         speaking = true
         guard let voice = Self.kokoroVoice(for: persona) else {
             let u = utterance(chunk, persona: persona)
-            offsets[ObjectIdentifier(u)] = start
+            offsets[ObjectIdentifier(u)] = currentText.prefix(start).utf16.count
             synth.speak(u)
             return
         }
@@ -180,7 +180,7 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
             if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 sentenceCount += 1
                 sentences.append(Sentence(id: sentenceCount, start: start + from, text: text, voice: voice))
-                offsets[sentenceCount] = start + from
+                offsets[sentenceCount] = currentText.prefix(start + from).utf16.count
             }
             from = to
         }
@@ -226,7 +226,7 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
             sentences.removeFirst()
             offsets.removeValue(forKey: first.id)
             let u = utterance(first.text, persona: Self.persona(VOSettings.shared.agentVoice))
-            offsets[ObjectIdentifier(u)] = first.start
+            offsets[ObjectIdentifier(u)] = currentText.prefix(first.start).utf16.count
             playing = first.id
             synth.speak(u)
             return
@@ -247,7 +247,8 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
     private func showProgress() {
         guard let player, let sentence = sentences.first, sentence.id == playing, player.duration > 0 else { return }
         let share = min(1, player.currentTime / player.duration)
-        spokenUpTo = max(spokenUpTo, sentence.start + Int(Double(sentence.text.count) * share))
+        let base = currentText.prefix(sentence.start).utf16.count
+        spokenUpTo = max(spokenUpTo, base + Int(Double(sentence.text.utf16.count) * share))
     }
 
     private func sentenceEnded() {
@@ -266,9 +267,13 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
     /// One queued sentence or utterance is done: the next goes on, or the voice waits for more, or it is through.
     private func finished(_ key: AnyHashable) {
         guard offsets.removeValue(forKey: key) != nil else { return }
-        if let base = offsets.values.min() { spokenUpTo = base; playNext(); return }
+        if let base = offsets.values.min() {
+            spokenUpTo = base
+            playNext()
+            return
+        }
         // Between sentences of an answer still being written, the voice waits.
-        if streaming { spokenUpTo = handedOff; return }
+        if streaming { spokenUpTo = currentText.prefix(handedOff).utf16.count; return }
         finishSpeaking()
     }
 
@@ -281,7 +286,7 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
     }
 
     private func finishSpeaking() {
-        spokenUpTo = currentText.count
+        spokenUpTo = currentText.utf16.count
         speaking = false
         let f = onFinish
         onFinish = nil
@@ -294,7 +299,7 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
         currentText = text
         spokenUpTo = 0
         guard s.agentVoiceEnabled, !text.isEmpty else {
-            spokenUpTo = text.count
+            spokenUpTo = text.utf16.count
             completion?()
             return
         }
@@ -364,7 +369,7 @@ final class VOAssistantVoice: NSObject, ObservableObject, AVSpeechSynthesizerDel
         let id = ObjectIdentifier(utterance)
         Task { @MainActor in
             guard self.offsets.removeValue(forKey: id) != nil else { return }
-            self.spokenUpTo = self.currentText.count
+            self.spokenUpTo = self.currentText.utf16.count
             self.speaking = false
         }
     }

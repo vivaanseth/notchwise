@@ -458,6 +458,7 @@ final class VOAssistantController: ObservableObject {
                                                     : Self.label(route, model: routeModel, reason: reason), duration: min(spoken, 120),
                                                 words: VOTextCleaner.wordCount(query), polished: true))
         } catch {
+            VOAssistantVoice.shared.stop()
             if let image { try? FileManager.default.removeItem(at: image) }
             update(turnID) {
                 $0.thinking = false
