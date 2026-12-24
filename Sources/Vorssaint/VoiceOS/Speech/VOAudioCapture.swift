@@ -39,7 +39,12 @@ final class VOAudioCapture {
             self?.process(buffer)
         }
         engine.prepare()
-        try engine.start()
+        do {
+            try engine.start()
+        } catch {
+            input.removeTap(onBus: 0)
+            throw error
+        }
         isRunning = true
         startedAt = Date()
     }

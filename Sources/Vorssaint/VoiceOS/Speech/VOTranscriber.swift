@@ -115,7 +115,18 @@ final class VOSpeechSession {
                 self.onLevel?(level)
             }
         }
-        try capture.start(deviceUID: settings.microphoneUID)
+        do {
+            try capture.start(deviceUID: settings.microphoneUID)
+        } catch {
+            task?.cancel()
+            task = nil
+            request?.endAudio()
+            request = nil
+            recognizer = nil
+            capture.onBuffer = nil
+            capture.onLevel = nil
+            throw error
+        }
         if engine == .whisper { listenWithWhisper() }
         if engine == .handy { listenWithHandy() }
     }
