@@ -129,10 +129,13 @@ final class VOProviderManager: ObservableObject {
             return text.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             record(p, ok: false, input: system.count + prompt.count, output: 0, seconds: Date().timeIntervalSince(start))
-            if settings.mode(for: p) == .apiKey { refreshStatus(p) }
-            let msg = error.localizedDescription.lowercased()
-            if msg.contains("sign-in expired") || msg.contains("isn't signed in") || msg.contains("sign-in not finished") {
-                status[p] = .signedOut("Sign-in needed")
+            if settings.mode(for: p) == .apiKey {
+                refreshStatus(p)
+            } else {
+                let msg = error.localizedDescription.lowercased()
+                if msg.contains("sign-in expired") || msg.contains("isn't signed in") || msg.contains("sign-in not finished") {
+                    status[p] = .signedOut("Sign-in needed")
+                }
             }
             throw error
         }
@@ -423,7 +426,10 @@ final class VOProviderManager: ObservableObject {
     private var localURL: URL { VOStorage.directory.appendingPathComponent("usage.json") }
 
     private static let dayFormatter: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
     }()
 
     private func record(_ p: VOProviderID, ok: Bool, input: Int, output: Int, seconds: Double) {
@@ -439,7 +445,8 @@ final class VOProviderManager: ObservableObject {
     }
 
     func totals(for p: VOProviderID, days: Int = 30) -> LocalUsage {
-        let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date())!
+        let cal = Calendar.current
+        let cutoff = cal.date(byAdding: .day, value: -(days - 1), to: cal.startOfDay(for: Date()))!
         var t = LocalUsage()
         for (k, v) in local {
             let parts = k.split(separator: "|")
