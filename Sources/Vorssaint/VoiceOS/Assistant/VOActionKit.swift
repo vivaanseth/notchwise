@@ -198,11 +198,14 @@ enum VOActionKit {
 
         case "run_shortcut":
             var args = ["run", a["name"]]
+            var inputFile: URL?
             if !a["input"].isEmpty {
-                let f = VOCLIRunner.scratchDirectory().appendingPathComponent("shortcut-input.txt")
+                let f = VOCLIRunner.scratchDirectory().appendingPathComponent("shortcut-input-\(UUID().uuidString).txt")
                 try a["input"].write(to: f, atomically: true, encoding: .utf8)
+                inputFile = f
                 args += ["-i", f.path]
             }
+            defer { if let inputFile { try? FileManager.default.removeItem(at: inputFile) } }
             let r = try await VOCLIRunner.run("/usr/bin/shortcuts", args, timeout: 120)
             if r.status != 0 { throw VOError(r.stderr.isEmpty ? "Shortcut failed." : r.stderr) }
             return VOActionOutcome(message: r.stdout.isEmpty ? "Ran \"\(a["name"])\"" : r.stdout.prefix(200).description)

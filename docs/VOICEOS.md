@@ -186,6 +186,20 @@ keep one local model for both jobs.
 
 Changed in the combined app:
 
+- **A waterfall of AIs.** The assistant reads the task before asking it: everyday asks
+  start at the local model, and screen questions, long writing and careful reasoning
+  start at the cloud AI you hand off to when hand-off is on (with it off they start at
+  local, and every cloud AI still stands behind it). The cloud AIs follow in a fixed
+  order and the local model is the last resort, so every task has a stop. If an AI is
+  unavailable (no API key, CLI not installed, signed out, or local model not downloaded)
+  or fails, the next stop answers. A cloud AI other than the main brain steps out of the
+  waterfall once it has answered the daily limit of requests today, and a screen
+  question skips cloud models that can't see images. The answer's "via" line names the
+  AI that answered. `VOWaterfall.plan` and `VOWaterfallRunner`
+  (`Assistant/VOWaterfall.swift`, pure and tested by `./build.sh --test-suite=ai-waterfall`)
+  build and run the order, `VOBrainRouter.waterfall` fills it from settings,
+  `VOProviderManager.unavailableReason` skips what is surely unavailable, and
+  Settings → Assistant → Waterfall order shows both orders.
 - **Lookups are searches.** "Find Keshav's LinkedIn", "look up…", "search for…", "google…" and
   "pull up… on YouTube" skip the model and open the search at once (LinkedIn's people search,
   YouTube's results or a web search), so nothing is claimed that was never looked up

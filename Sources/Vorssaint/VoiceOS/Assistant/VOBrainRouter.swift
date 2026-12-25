@@ -3,9 +3,10 @@
 
 import Foundation
 
-/// Decides when the local model is enough and when a request genuinely needs Claude.
-/// Claude is the exception: it's used only for screen questions, long or careful writing,
-/// big selections, or when the local model asks for help — and never past the daily limit.
+/// Decides what a request needs from its brain and builds the waterfall of AIs
+/// that may answer it: the local model first for everyday asks, a cloud AI first
+/// for screen questions, long or careful writing and big selections, and the
+/// local model always as the last resort.
 @MainActor
 enum VOBrainRouter {
     /// Why this request needs the bigger model, or nil if local can handle it.
@@ -20,6 +21,53 @@ enum VOBrainRouter {
         if q.range(of: lengthCue, options: .regularExpression) != nil && q.split(separator: " ").count > 6 { return "a detailed answer" }
         if q.range(of: analysis, options: .regularExpression) != nil { return "careful reasoning" }
         return nil
+    }
+
+    /// What a request needs from its brain, read before any AI is asked.
+    static func needs(query: String, hasImage: Bool, selection: String?) -> VOTaskNeeds {
+        VOTaskNeeds(escalationReason: reasonToEscalate(query: query, hasImage: hasImage, selection: selection),
+                    needsScreen: hasImage)
+    }
+
+    /// The waterfall for a task: every AI that may answer it, best first.
+    /// The task picks where it starts; the next stop takes over when one is
+    /// unavailable or fails, with the local model as the last resort.
+    static func waterfall(for needs: VOTaskNeeds) -> [VOWaterfallStop] {
+        let s = VOSettings.shared
+        let pm = VOProviderManager.shared
+        let localModel = availableLocalModel(preferred: s.localModel)
+        var models: [VOProviderID: String] = [:]
+        var today: [VOProviderID: Int] = [:]
+        for p in VOProviderID.allCases where !p.isLocal {
+            models[p] = pm.model(for: p)
+            today[p] = pm.todayRequests(p)
+        }
+        // The Haiku or Sonnet choice names Claude Code's models; with API
+        // keys, Claude answers with the model chosen for its keys.
+        let viaClaudeCode = s.escalationProvider == .claude && s.mode(for: .claude) == .subscription
+        let escalationModel = viaClaudeCode ? s.escalationModel : pm.model(for: s.escalationProvider)
+        let prefs = VOWaterfallPreferences(
+            primary: s.agentProvider,
+            primaryModel: s.agentProvider.isLocal ? localModel : pm.model(for: s.agentProvider),
+            localModel: localModel,
+            models: models,
+            escalationEnabled: s.escalationEnabled,
+            escalationProvider: s.escalationProvider,
+            escalationModel: escalationModel,
+            todayRequests: today,
+            dailyLimit: s.escalationDailyLimit
+        )
+        return VOWaterfall.plan(needs: needs, prefs: prefs)
+    }
+
+    /// The local model that answers: the chosen one when it is here, else
+    /// one that is installed (best first), so a missing download does not
+    /// leave the local step of the waterfall with nothing to try.
+    static func availableLocalModel(preferred: String) -> String {
+        let lm = VOLocalModels.shared
+        guard !lm.installed.isEmpty, !lm.has(preferred) else { return preferred }
+        for pick in VOLocalModelCatalog.recommended.map(\.name) where lm.has(pick) { return pick }
+        return lm.installed.first?.name ?? preferred
     }
 
     /// The cloud AI to fall back to, or nil if escalation is off, over the limit, or unavailable.

@@ -111,7 +111,7 @@ Rest the pointer on the closed island to see every page in a dock, with the one 
       <ul>
         <li><b>Hold a key and talk</b>, or just type. Words appear as you speak, and answers can be read aloud.</li>
         <li><b>Hears you on your Mac.</b> Handy's speech engine is built in, with Whisper and Apple's recognizer as alternatives. It learns the names you use.</li>
-        <li><b>Local first.</b> A free model on your Mac handles what it can. Claude, ChatGPT and Gemini are optional, using the plan you already pay for.</li>
+        <li><b>Local first, with a waterfall of backups.</b> A free model on your Mac handles what it can. Claude, ChatGPT, Gemini, OpenRouter, Groq and Mistral are optional, using the plan you already pay for or your own API keys. The task decides where to start; if an AI is unavailable or fails, the next one tries, and the local model is always the last resort.</li>
         <li><b>Gets things done.</b> Drafts messages, emails, notes, reminders and calendar events, and always asks before sending or changing anything. Ask it to open a YouTube channel and it opens the channel, not a search.</li>
         <li><b>Follow-ups and check-ins.</b> Suggested next questions under each answer, and "check in with me in 20 minutes" brings the island back when it's time.</li>
         <li><b>Dictation everywhere</b>, with clean-up on your Mac and a dictionary for names you use.</li>

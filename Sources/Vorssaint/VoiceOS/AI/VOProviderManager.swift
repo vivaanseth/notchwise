@@ -141,6 +141,29 @@ final class VOProviderManager: ObservableObject {
         }
     }
 
+    /// Why an AI in the waterfall cannot answer right now, or nil when it can
+    /// be tried. Only a reason we are sure of skips a stop: an uninstalled
+    /// CLI, a signed-out account, no API key, or a local model not downloaded.
+    /// Anything uncertain is tried, and the request itself says what is wrong.
+    func unavailableReason(_ p: VOProviderID, model: String) -> String? {
+        if p.isLocal {
+            guard VOLocalModels.isInstalled else { return "Ollama isn't installed" }
+            let lm = VOLocalModels.shared
+            if !lm.installed.isEmpty, !lm.has(model) { return "the local model \(model) isn't downloaded" }
+            return nil
+        }
+        if settings.mode(for: p) == .apiKey {
+            if VOAPIKeys.shared.list(p).isEmpty { return "no \(p.displayName) API key is saved" }
+            return nil
+        }
+        guard VOCLIRunner.resolve(p.cliName) != nil else { return "\(p.cliDisplayName) isn't installed" }
+        switch status[p] ?? .unknown {
+        case .signedOut(let why): return "\(p.displayName) is signed out (\(why.lowercased()))"
+        case .notInstalled: return "\(p.cliDisplayName) isn't installed"
+        default: return nil
+        }
+    }
+
     /// Boot a Claude process ahead of time when Claude handles dictation or the agent.
     func prewarmIfUseful() {
         let usesClaude = settings.agentProvider == .claude || settings.polishEngine == .claude

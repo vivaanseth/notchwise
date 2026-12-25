@@ -15,6 +15,16 @@ enum VOProviderID: String, CaseIterable, Codable, Identifiable {
     /// API keys only.
     var supportsSubscription: Bool { self == .claude || self == .chatgpt || self == .gemini }
 
+    /// Whether the model can read an image. Claude, ChatGPT, Gemini, Mistral
+    /// and OpenRouter models see images; Groq's small text models do not, and
+    /// the local model never does.
+    func seesImages(model: String) -> Bool {
+        if isLocal { return false }
+        guard self == .groq else { return true }
+        let m = model.lowercased()
+        return !["llama-3", "gpt-oss", "mixtral", "gemma"].contains { m.contains($0) }
+    }
+
     /// Where the providers that speak OpenAI's chat completions answer.
     var chatBase: URL? {
         switch self {

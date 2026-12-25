@@ -2238,6 +2238,10 @@ def main():
                         "    private func syncPolling(").replace("private func", "func", 1)
           + "}\n}\n")
 
+    # VoiceOS's speech helper check, so VOModels.swift compiles in the
+    # standalone tests without the speech engine.
+    write("VOHandyStub.swift", "import Foundation\nenum VOHandy {\n    static var hasHelper: Bool { false }\n}\n")
+
     # Same-file extensions exercise private routing and AppKit content without
     # widening production interfaces or presenting an application window.
     service = "Sources/Vorssaint/Services/QuitProtection/QuitProtectionService.swift"

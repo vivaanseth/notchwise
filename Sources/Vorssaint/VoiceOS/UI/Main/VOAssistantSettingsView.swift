@@ -44,7 +44,7 @@ struct VOAssistantSettingsView: View {
             }
 
             VOCard {
-                VOCardHeader(symbol: "cpu", title: "Assistant brain", subtitle: "Which AI answers when you hold \(settings.agentTrigger.label). Local is free and private; cloud AIs use your plan or your own API keys.") {
+                VOCardHeader(symbol: "cpu", title: "Assistant brain", subtitle: "Which AI answers when you hold \(settings.agentTrigger.label). Local is free and private; cloud AIs use your plan or your own API keys. Every connected AI joins a waterfall, so when one is unavailable or fails, the next one answers.") {
                     Button("Manage") { VOMainWindow.show(.apps) }.buttonStyle(.bordered)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -53,6 +53,7 @@ struct VOAssistantSettingsView: View {
                 if settings.agentProvider.isLocal {
                     VOEscalationSettings()
                 }
+                VOWaterfallOrderView()
                 HStack {
                     Text("Hold to talk").font(.body)
                     Spacer()
@@ -164,5 +165,46 @@ struct VOAssistantSettingsView: View {
             Spacer(minLength: 6)
             VOToggle(isOn: Binding(get: { settings.isEnabled(cap) }, set: { settings.setEnabled(cap, $0) }))
         }
+    }
+}
+
+/// The order in which the assistant's AIs answer: what is tried for an
+/// everyday ask, and for a harder one, top to bottom.
+struct VOWaterfallOrderView: View {
+    @ObservedObject private var settings = VOSettings.shared
+    @ObservedObject private var providers = VOProviderManager.shared
+    @ObservedObject private var localModels = VOLocalModels.shared
+
+    var body: some View {
+        let everyday = chain(VOBrainRouter.waterfall(for: VOTaskNeeds(escalationReason: nil, needsScreen: false)))
+        let harder = chain(VOBrainRouter.waterfall(for: VOTaskNeeds(escalationReason: "needs a bigger AI", needsScreen: false)))
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Waterfall order").font(.caption.weight(.semibold)).foregroundStyle(VOStyle.tertiary)
+            chainRow("Everyday asks", everyday)
+            if harder != everyday { chainRow("Harder asks", harder) }
+            Text("The assistant reads the task first: everyday asks start at the local model, and harder asks (screen questions, long writing, careful reasoning) start at a cloud AI when hand-off is on. If an AI is unavailable or fails, the next one in line answers. AIs marked (unavailable) are skipped. The local model is the last resort, so a task always has a solution.")
+                .font(.caption).foregroundStyle(Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .voInset()
+    }
+
+    private func chainRow(_ title: String, _ chain: String) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(title).font(.caption.weight(.medium)).foregroundStyle(Color.secondary)
+                .frame(width: 92, alignment: .leading)
+            Text(chain).font(.caption).foregroundStyle(Color.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func chain(_ stops: [VOWaterfallStop]) -> String {
+        stops.map { stop in
+            let name = stop.provider.isLocal ? "Local" : stop.provider.displayName
+            let base = stop.model.isEmpty ? name : "\(name) · \(stop.model)"
+            return providers.unavailableReason(stop.provider, model: stop.model) == nil ? base : "\(base) (unavailable)"
+        }.joined(separator: "  →  ")
     }
 }

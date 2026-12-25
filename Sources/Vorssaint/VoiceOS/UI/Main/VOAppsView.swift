@@ -18,7 +18,7 @@ struct VOAppsView: View {
                 .buttonStyle(.bordered)
         } content: {
             if tab == .ai {
-                Text("Notchwise runs on a free local model first and hands a request to a cloud AI only when it needs one. Claude, ChatGPT and Gemini can use the plan you already pay for through their official apps, and every cloud AI takes your own API keys — as many as you like.")
+                Text("Notchwise runs on a free local model first. Every cloud AI you connect joins the assistant's waterfall: everyday asks start locally, harder asks start at the cloud AI you hand off to, and if an AI is unavailable or fails, the next one answers, with the local model last. Claude, ChatGPT and Gemini can use the plan you already pay for through their official apps, and every cloud AI takes your own API keys — as many as you like.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 VOLocalAICard()

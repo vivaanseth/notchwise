@@ -233,7 +233,7 @@ struct VOAnthropicAPIBackend: VOAIBackend {
             return ["type": "image", "source": ["type": "base64", "media_type": voImageMediaType(url), "data": data.base64EncodedString()]]
         }
         content.append(["type": "text", "text": request.prompt])
-        let body: [String: Any] = ["model": request.model, "max_tokens": 1500, "system": request.system,
+        let body: [String: Any] = ["model": request.model, "max_tokens": request.maxTokens ?? 1500, "system": request.system,
                                    "messages": [["role": "user", "content": content]]]
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
         req.httpMethod = "POST"

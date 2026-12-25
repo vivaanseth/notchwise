@@ -322,44 +322,29 @@ final class VOAssistantController: ObservableObject {
 
     private func run(turnID: UUID, query: String, provider: VOProviderID, ctx: VOFrontContext, history: [VOAssistantTurn],
                      shot: Task<URL?, Never>?, spoken: Double, voice: Bool = false, checkIn: Bool = false) async {
-        // Route: the local model handles almost everything; the cloud AI only gets what genuinely needs it.
-        var route = provider
-        var routeModel: String? = nil
-        var reason: String? = nil
         // "Ask Freebuff …" goes to Freebuff itself, with no model asked.
         let handoff = checkIn ? nil : freebuffHandoff(query, history: history)
         let lookup = handoff == nil && !checkIn ? VOBrainRouter.lookup(query) : nil
         let direct = handoff != nil || lookup != nil
+        // Whether this request points at the screen and a capture exists for it.
         let wantsScreen = !direct && (provider.isLocal ? Self.pointsAtScreen(query) : Self.refersToScreen(query)) && shot != nil
-        if provider.isLocal, !direct, let r = VOBrainRouter.reasonToEscalate(query: query, hasImage: wantsScreen, selection: ctx.selectedText) {
-            if let target = VOBrainRouter.escalationTarget() {
-                route = target.provider
-                routeModel = target.model
-                reason = r
-            } else if r != "needs to see your screen" {
-                // Long writing/analysis is beyond the local model; say so right away instead of grinding for a minute.
-                if let shot { Task.detached { if let url = await shot.value { try? FileManager.default.removeItem(at: url) } } }
-                let say = "That needs a bigger model than the local one (\(r)). \(VOBrainRouter.escalationBlockedReason)"
-                update(turnID) { $0.say = say; $0.thinking = false; $0.via = Self.label(.ollama, model: nil, reason: nil) }
-                phase = .answered
-                lastActivity = Date()
-                VOAssistantVoice.shared.speak(say) { [weak self] in self?.scheduleAutoCollapse() }
-                return
-            }
+        // A capture that is not needed is thrown away without waiting for it.
+        if let shot, !wantsScreen {
+            Task.detached { if let url = await shot.value { try? FileManager.default.removeItem(at: url) } }
         }
+        // What the task needs, read before any AI is asked: the waterfall
+        // starts at local for everyday asks and at the cloud AI for ones that
+        // need the screen, long writing or careful reasoning.
+        let needs = direct ? VOTaskNeeds(escalationReason: nil, needsScreen: false)
+            : VOBrainRouter.needs(query: query, hasImage: wantsScreen, selection: ctx.selectedText)
         var image: URL? = nil
-        if let shot {
-            if wantsScreen && !route.isLocal {
-                image = await shot.value
-            } else {
-                // Local models can't see images; don't wait for a capture we won't send.
+        var shownLabel: String? = nil
+        var localModelUsed: String? = nil
+        defer {
+            if let image { try? FileManager.default.removeItem(at: image) }
+            else if wantsScreen, let shot {
                 Task.detached { if let url = await shot.value { try? FileManager.default.removeItem(at: url) } }
             }
-        }
-        update(turnID) {
-            $0.usedScreen = image != nil
-            $0.provider = route
-            $0.via = Self.label(route, model: routeModel, reason: reason)
         }
 
         // The answer is spoken a sentence at a time as it is written.
@@ -367,45 +352,55 @@ final class VOAssistantController: ObservableObject {
         do {
             var parsed: Parsed
             if let handoff {
-                if let image { try? FileManager.default.removeItem(at: image) }
-                route = .ollama
-                routeModel = nil
-                reason = nil
-                update(turnID) { $0.provider = .ollama; $0.via = "Freebuff" }
+                update(turnID) { $0.provider = .ollama; $0.via = "Freebuff"; $0.say = "" }
                 parsed = handoff
             } else if let found = lookup {
                 // A lookup is a search, opened at once; no model is asked.
-                if let image { try? FileManager.default.removeItem(at: image) }
-                route = .ollama
-                routeModel = nil
-                reason = nil
-                update(turnID) { $0.provider = .ollama; $0.via = "Search" }
+                update(turnID) { $0.provider = .ollama; $0.via = "Search"; $0.say = "" }
                 parsed = await Self.resolve(found)
-            } else if route.isLocal {
-                parsed = try await askLocal(turnID: turnID, query: query, ctx: ctx, history: history)
-                if parsed.escalate {
-                    if let target = VOBrainRouter.escalationTarget() {
-                        route = target.provider
-                        routeModel = target.model
-                        reason = "the local model asked for help"
-                        // Whatever the local model began to say gives way to the answer.
-                        VOAssistantVoice.shared.beginStream()
-                        update(turnID) {
-                            $0.provider = route
-                            $0.say = ""
-                            $0.via = Self.label(route, model: routeModel, reason: reason)
-                        }
-                        parsed = try await askCloud(turnID: turnID, provider: route, model: routeModel, query: query,
-                                                    ctx: ctx, history: history, image: nil)
-                    } else {
-                        parsed.say = "That one needs a bigger model than the local one. \(VOBrainRouter.escalationBlockedReason)"
-                    }
-                }
             } else {
-                parsed = try await askCloud(turnID: turnID, provider: route, model: routeModel, query: query,
-                                            ctx: ctx, history: history, image: image)
+                // The waterfall, top to bottom: try each AI planned for the
+                // task; when one is unavailable or fails, the next answers.
+                let stops = VOBrainRouter.waterfall(for: needs)
+                let pm = VOProviderManager.shared
+                var blocked: [VOProviderID: String] = [:]
+                for stop in stops {
+                    if let why = pm.unavailableReason(stop.provider, model: stop.model) { blocked[stop.provider] = why }
+                }
+                var attemptsStarted = 0
+                let run: VOWaterfallRunner.Run<Parsed>
+                do {
+                    run = try await VOWaterfallRunner.run(stops, unavailable: { blocked[$0.provider] }, before: { stop, why in
+                        // A failed attempt may have begun to speak; the next one starts clean.
+                        if attemptsStarted > 0 { VOAssistantVoice.shared.beginStream() }
+                        attemptsStarted += 1
+                        let label = Self.label(stop.provider, model: stop.model, reason: why)
+                        shownLabel = label
+                        self.update(turnID) {
+                            $0.provider = stop.provider
+                            $0.say = ""
+                            $0.usedScreen = false
+                            $0.via = label
+                        }
+                    }, send: { stop in
+                        if stop.provider.isLocal {
+                            let p = try await askLocal(turnID: turnID, query: query, ctx: ctx, history: history, model: stop.model)
+                            return p.escalate ? .askedForHelp : .answered(p)
+                        }
+                        if needs.needsScreen, image == nil, let shot { image = await shot.value }
+                        let p = try await askCloud(turnID: turnID, provider: stop.provider, model: stop.model, query: query,
+                                                   ctx: ctx, history: history, image: needs.needsScreen ? image : nil)
+                        return .answered(p)
+                    })
+                } catch let stopped as VOWaterfallStopped {
+                    throw VOError(Self.waterfallFailure(stopped.missed))
+                }
+                parsed = run.result
+                if run.stop.provider.isLocal { localModelUsed = run.stop.model }
+                if needs.needsScreen {
+                    update(turnID) { $0.usedScreen = !run.stop.provider.isLocal && image != nil }
+                }
             }
-            if let image { try? FileManager.default.removeItem(at: image) }
             // A lookup already looked; a model's answer gets the same care.
             if !direct { parsed.actions = await VOBrainRouter.refineOpens(parsed.actions, query: query) }
             // A check-in's time is the one the person said. One come due
@@ -441,12 +436,13 @@ final class VOAssistantController: ObservableObject {
             lastActivity = Date()
             // The local model thinks of follow-ups once the answer has been
             // said, so it never slows the answer or the voice.
-            let suggest = route.isLocal && !direct && offered.isEmpty && settings.isEnabled(.followups) && !parsed.say.isEmpty
+            let suggest = localModelUsed != nil && !direct && offered.isEmpty && settings.isEnabled(.followups) && !parsed.say.isEmpty
+            let followupModel = localModelUsed ?? settings.localModel
             let did = parsed.actions.map { a in [a.type, a["name"], a["site"], a["query"], a["title"]].filter { !$0.isEmpty }.joined(separator: " ") }
             let said = parsed.say
             VOAssistantVoice.shared.finishStream(said) { [weak self] in
                 self?.scheduleAutoCollapse()
-                if suggest { self?.suggestFollowups(turnID: turnID, query: query, say: said, did: did) }
+                if suggest { self?.suggestFollowups(turnID: turnID, query: query, say: said, did: did, model: followupModel) }
             }
             for item in items where item.state == .running {
                 if dryRun { updateAction(turnID, item.id) { $0.state = .done("(dry run — not executed)") }; continue }
@@ -455,11 +451,10 @@ final class VOAssistantController: ObservableObject {
             VOHistoryStore.shared.add(VOHistoryItem(mode: .agent, appName: ctx.appName, bundleID: ctx.bundleID, transcript: query,
                                                 output: [parsed.say, parsed.detail ?? ""].filter { !$0.isEmpty }.joined(separator: "\n\n"),
                                                 provider: handoff != nil ? "Freebuff" : lookup != nil ? "Search"
-                                                    : Self.label(route, model: routeModel, reason: reason), duration: min(spoken, 120),
+                                                    : (shownLabel ?? Self.label(provider, model: nil, reason: nil)), duration: min(spoken, 120),
                                                 words: VOTextCleaner.wordCount(query), polished: true))
         } catch {
             VOAssistantVoice.shared.stop()
-            if let image { try? FileManager.default.removeItem(at: image) }
             update(turnID) {
                 $0.thinking = false
                 $0.error = error.localizedDescription
@@ -467,7 +462,7 @@ final class VOAssistantController: ObservableObject {
             phase = .answered
             VOSounds.error()
             VOHistoryStore.shared.add(VOHistoryItem(mode: .agent, appName: ctx.appName, bundleID: ctx.bundleID, transcript: query,
-                                                output: "", provider: Self.label(route, model: routeModel, reason: reason),
+                                                output: "", provider: shownLabel ?? Self.label(provider, model: nil, reason: nil),
                                                 duration: min(spoken, 120), words: VOTextCleaner.wordCount(query), polished: false,
                                                 error: error.localizedDescription))
         }
@@ -506,12 +501,12 @@ final class VOAssistantController: ObservableObject {
     }
 
     /// Small local model with a strict JSON schema, few-shot prompt and sanity checks.
-    private func askLocal(turnID: UUID, query: String, ctx: VOFrontContext, history: [VOAssistantTurn]) async throws -> Parsed {
+    private func askLocal(turnID: UUID, query: String, ctx: VOFrontContext, history: [VOAssistantTurn], model: String) async throws -> Parsed {
         let calc = VOBrainRouter.calculatorHint(query)
         let raw = try await VOProviderManager.shared.complete(
             .ollama, system: VOLocalPrompts.agentSystem(),
             prompt: VOLocalPrompts.agentUser(query: query, ctx: ctx, history: history, calculator: calc),
-            jsonSchema: VOLocalPrompts.agentSchema(), maxTokens: 220, timeout: 90
+            model: model, jsonSchema: VOLocalPrompts.agentSchema(), maxTokens: 220, timeout: 90
         ) { [weak self] partial in
             guard let self, let say = Self.partialSay(partial), !say.isEmpty else { return }
             self.update(turnID) { $0.say = say }
@@ -554,13 +549,13 @@ final class VOAssistantController: ObservableObject {
 
     /// Asks the local model for a few next asks, in the background; a new
     /// question cancels it.
-    private func suggestFollowups(turnID: UUID, query: String, say: String, did: [String]) {
+    private func suggestFollowups(turnID: UUID, query: String, say: String, did: [String], model: String) {
         followupTask?.cancel()
         followupTask = Task { [weak self] in
             guard let raw = try? await VOProviderManager.shared.complete(
                 .ollama, system: VOLocalPrompts.agentSystem(),
                 prompt: VOLocalPrompts.followupsUser(query: query, say: say, did: did),
-                jsonSchema: VOLocalPrompts.followupsSchema, maxTokens: 80, timeout: 40
+                model: model, jsonSchema: VOLocalPrompts.followupsSchema, maxTokens: 80, timeout: 40
             ), !Task.isCancelled, let self else { return }
             let list = Self.cleanFollowups(Self.jsonObjects(in: raw).last?["followups"], query: query)
             guard !list.isEmpty else { return }
@@ -592,6 +587,15 @@ final class VOAssistantController: ObservableObject {
         let name = p.isLocal ? "Local" : p.displayName
         let base = m.isEmpty ? name : "\(name) · \(m)"
         return reason.map { "\(base) — \($0)" } ?? base
+    }
+
+    /// Why no AI in the waterfall answered, in plain words.
+    static func waterfallFailure(_ missed: [VOWaterfallRunner.Miss]) -> String {
+        if missed.count == 1, missed[0].kind == .askedForHelp {
+            return "That needs a bigger model than the local one. \(VOBrainRouter.escalationBlockedReason)"
+        }
+        guard !missed.isEmpty else { return "No AI is set up to answer. Pick one in Settings → Assistant." }
+        return "No AI could answer. " + missed.map(\.text).joined(separator: "; ") + "."
     }
 
     // MARK: - Actions

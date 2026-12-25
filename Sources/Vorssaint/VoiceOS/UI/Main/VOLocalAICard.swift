@@ -157,8 +157,8 @@ struct VOEscalationSettings: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Use a bigger AI only when needed").font(.body.weight(.semibold))
-                    Text("Questions about your screen, long or careful writing, big selections, or when the local model asks for help. Everything else stays on this Mac.")
+                    Text("Start harder asks with a bigger AI").font(.body.weight(.semibold))
+                    Text("Questions about your screen, long or careful writing, big selections, or when the local model asks for help start with the AI below. With this on, harder asks start at that cloud AI; with it off they start at the local model. Every connected AI stands in the waterfall behind it, with the local model last.")
                         .font(.caption).foregroundColor(Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -180,7 +180,7 @@ struct VOEscalationSettings: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Daily limit").font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
+                        Text("Daily limit per AI").font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
                         Stepper(value: $settings.escalationDailyLimit, in: 1...500, step: 5) {
                             Text("\(settings.escalationDailyLimit)").font(.body.weight(.semibold).monospacedDigit()).frame(minWidth: 28)
                         }
@@ -195,8 +195,8 @@ struct VOEscalationSettings: View {
                     }
                 }
                 Text(settings.escalationProvider == .claude
-                     ? "Claude runs with extended thinking off and only ever sees the one request it's handed."
-                     : "\(settings.escalationProvider.displayName) only ever sees the one request it's handed.")
+                     ? "This limit applies to every cloud AI except your main brain: once one has answered \(settings.escalationDailyLimit) requests today, it steps out of the waterfall and the next AI answers. Claude runs with extended thinking off and only ever sees the one request it's handed."
+                     : "This limit applies to every cloud AI except your main brain: once one has answered \(settings.escalationDailyLimit) requests today, it steps out of the waterfall and the next AI answers. \(settings.escalationProvider.displayName) only ever sees the one request it's handed.")
                     .font(.caption).foregroundColor(VOStyle.tertiary)
             }
         }
