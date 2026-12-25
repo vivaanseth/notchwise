@@ -55,7 +55,8 @@ enum VOBrainRouter {
             escalationProvider: s.escalationProvider,
             escalationModel: escalationModel,
             todayRequests: today,
-            dailyLimit: s.escalationDailyLimit
+            dailyLimit: s.escalationDailyLimit,
+            disabledProviders: Set(VOProviderID.allCases.filter { !s.isProviderEnabled($0) })
         )
         return VOWaterfall.plan(needs: needs, prefs: prefs)
     }
@@ -73,7 +74,8 @@ enum VOBrainRouter {
     /// The cloud AI to fall back to, or nil if escalation is off, over the limit, or unavailable.
     static func escalationTarget() -> (provider: VOProviderID, model: String)? {
         let s = VOSettings.shared
-        guard s.escalationEnabled, !s.escalationProvider.isLocal else { return nil }
+        guard s.escalationEnabled, !s.escalationProvider.isLocal,
+              s.isProviderEnabled(s.escalationProvider) else { return nil }
         let pm = VOProviderManager.shared
         guard pm.todayRequests(s.escalationProvider) < s.escalationDailyLimit else { return nil }
         if case .notInstalled = pm.status[s.escalationProvider] ?? .unknown { return nil }
@@ -87,6 +89,7 @@ enum VOBrainRouter {
     static var escalationBlockedReason: String {
         let s = VOSettings.shared
         if !s.escalationEnabled { return "Using \(s.escalationProvider.displayName) for harder requests is turned off (Assistant → Assistant brain)." }
+        if !s.isProviderEnabled(s.escalationProvider) { return "\(s.escalationProvider.displayName) is turned off (Settings → Apps)." }
         if VOProviderManager.shared.todayRequests(s.escalationProvider) >= s.escalationDailyLimit {
             return "Today's \(s.escalationProvider.displayName) limit (\(s.escalationDailyLimit)) is used up."
         }

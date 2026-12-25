@@ -130,7 +130,7 @@ enum VOLocalPrompts {
         let s = VOSettings.shared
         let now = Date().formatted(.dateTime.weekday(.wide).year().month(.twoDigits).day(.twoDigits).hour().minute())
         var lines = ["Job: agent", "(Now: \(now). User: \(s.displayName). App in front: \(ctx.appName).)"]
-        if !s.memories.isEmpty { lines.append("(Facts about the user: \(s.memories.suffix(8).joined(separator: "; ")).)") }
+        if s.memoryEnabled, !s.memories.isEmpty { lines.append("(Facts about the user: \(s.memories.suffix(8).joined(separator: "; ")).)") }
         if let sel = ctx.selectedText { lines.append("(Selected text: \"\(sel.prefix(600))\")") }
         for t in history.suffix(2) where !t.thinking && t.error == nil {
             lines.append("Earlier — User: \(t.query) / You: \(t.say)")

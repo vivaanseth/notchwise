@@ -55,6 +55,16 @@ final class VORuntime: NSObject {
                     DispatchQueue.main.async { self?.hotkeys.syncCustomShortcutTap() }
                 }
                 .store(in: &bag)
+            settings.$dictationEnabled.dropFirst().removeDuplicates()
+                .sink { [weak self] on in
+                    DispatchQueue.main.async {
+                        self?.hotkeys.syncCustomShortcutTap()
+                        guard !on else { return }
+                        VODictationController.shared.cancel()
+                        self?.hotkeys.endHandsFree()
+                    }
+                }
+                .store(in: &bag)
             VOPermissions.shared.startPolling()
             NotificationCenter.default.publisher(for: .voAccessibilityGranted)
                 .sink { [weak self] _ in
@@ -81,8 +91,12 @@ final class VORuntime: NSObject {
         if !harness {
             VOHandy.removeAppHook()
             VOVocabularyMemory.shared.refreshIfDue()
-            // The assistant comes back for the check-ins it was asked for.
-            VOCheckIns.shared.onDue = { VOAssistantController.shared.checkIn($0) }
+            // The assistant comes back for the check-ins it was asked for,
+            // while Check in later is on in its Actions.
+            VOCheckIns.shared.onDue = { item in
+                guard VOSettings.shared.isEnabled(.checkIns) else { return false }
+                return VOAssistantController.shared.checkIn(item)
+            }
             VOCheckIns.shared.start()
         }
         // The snapshot tool only draws, and a self-test without models only
@@ -141,11 +155,20 @@ final class VORuntime: NSObject {
         // Removed from the island, the assistant stops listening for its keys,
         // and so never opens Ollama either.
         hotkeys.triggersEnabled = { NotchSupport.showsAssistant() }
+        // Each key has its own switch: dictation can be off while the
+        // assistant answers typed questions, and the assistant key can be
+        // off while dictation still works.
+        hotkeys.dictationTriggerEnabled = { [weak self] in
+            guard let self else { return false }
+            return self.settings.dictationEnabled && NotchSupport.showsAssistant()
+        }
         // The assistant's key only works with the island open, so holding
         // ⌘ for a shortcut in another app never opens the assistant.
-        hotkeys.agentTriggerEnabled = {
-            NotchSupport.assistantKeyStartsListening(islandOpen: NotchService.shared.expanded,
-                                                     assistantShowing: agent.expanded)
+        hotkeys.agentTriggerEnabled = { [weak self] in
+            guard let self else { return false }
+            return self.settings.assistantKeyEnabled
+                && NotchSupport.assistantKeyStartsListening(islandOpen: NotchService.shared.expanded,
+                                                            assistantShowing: agent.expanded)
         }
         hotkeys.onDictationStart = { if !agent.expanded || agent.phase != .listening { dictation.begin() } }
         hotkeys.onDictationStop = { dictation.finish() }

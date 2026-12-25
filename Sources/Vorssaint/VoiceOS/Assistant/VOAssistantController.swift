@@ -175,7 +175,7 @@ final class VOAssistantController: ObservableObject {
         // Kokoro loads while the question is asked, ready for the answer, and
         // a local model's Ollama opens now if it is closed.
         VOAssistantVoice.shared.warmUp()
-        VOLocalModels.shared.startAhead(if: settings.agentProvider.isLocal)
+        VOLocalModels.shared.startAhead(if: settings.agentProvider.isLocal && settings.isProviderEnabled(.ollama))
         VODictationController.shared.cancel()
         if !expanded { context = VOAccessibility.frontContext() }
         if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll(); showsConversation = false }
@@ -245,7 +245,7 @@ final class VOAssistantController: ObservableObject {
         if context == nil { context = VOAccessibility.frontContext() }
         if checkIn == nil, screenshot == nil, wantsScreenshot { screenshot = Task { await VOScreenGrab.captureAroundCursor() } }
         let provider = settings.agentProvider
-        VOLocalModels.shared.startAhead(if: provider.isLocal)
+        VOLocalModels.shared.startAhead(if: provider.isLocal && settings.isProviderEnabled(.ollama))
         var turn = VOAssistantTurn(query: query, provider: provider)
         turn.checkIn = checkIn != nil
         let history = Array(turns.suffix(6))
@@ -272,6 +272,7 @@ final class VOAssistantController: ObservableObject {
     /// as if just asked. Not while the person is talking, typing or waiting
     /// on an answer; it is tried again shortly.
     func checkIn(_ c: VOCheckIn) -> Bool {
+        guard settings.isEnabled(.checkIns) else { return false }
         guard phase != .listening, phase != .transcribing, !turns.contains(where: \.thinking), !VOIsland.isTyping else { return false }
         if Date().timeIntervalSince(lastActivity) > 300, !hasPendingWork { turns.removeAll() }
         VOSounds.checkIn()
@@ -324,7 +325,14 @@ final class VOAssistantController: ObservableObject {
                      shot: Task<URL?, Never>?, spoken: Double, voice: Bool = false, checkIn: Bool = false) async {
         // "Ask Freebuff …" goes to Freebuff itself, with no model asked.
         let handoff = checkIn ? nil : freebuffHandoff(query, history: history)
-        let lookup = handoff == nil && !checkIn ? VOBrainRouter.lookup(query) : nil
+        // A lookup opens a page or a search; with that action turned off in
+        // Actions, the request goes to the AI instead.
+        let foundLookup = handoff == nil && !checkIn ? VOBrainRouter.lookup(query) : nil
+        let lookup = foundLookup.flatMap { found -> (say: String, action: VOAssistantAction,
+                                                      person: (site: VOWebLookup.Site, name: String)?)? in
+            let cap: VOAssistantCapability = found.action.type == "web_search" ? .webSearch : .openApps
+            return settings.isEnabled(cap) ? found : nil
+        }
         let direct = handoff != nil || lookup != nil
         // Whether this request points at the screen and a capture exists for it.
         let wantsScreen = !direct && (provider.isLocal ? Self.pointsAtScreen(query) : Self.refersToScreen(query)) && shot != nil
@@ -701,7 +709,7 @@ final class VOAssistantController: ObservableObject {
         add(.checkIns, #"{"type":"check_in","minutes":"20","prompt":"what to do or ask then"}  — come back to the user later on your own (use "at" with an ISO time instead of "minutes" for a clock time). Use when they say check in, check back, follow up or come back to me; for "remind me", use create_reminder"#)
         add(.freebuff, #"{"type":"ask_freebuff","prompt":"the question"}  — hand the question to the Freebuff app, only when the user asks for Freebuff"#)
 
-        let memory = settings.memories.isEmpty ? "" : "\nWhat you know about the user:\n" + settings.memories.map { "- \($0)" }.joined(separator: "\n")
+        let memory = !settings.memoryEnabled || settings.memories.isEmpty ? "" : "\nWhat you know about the user:\n" + settings.memories.map { "- \($0)" }.joined(separator: "\n")
         let screen = hasImage ? """
 
         A screenshot of the user's screen is attached. A red circle marks where their cursor is pointing — \

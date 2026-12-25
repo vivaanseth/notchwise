@@ -18,7 +18,7 @@ struct VOAppsView: View {
                 .buttonStyle(.bordered)
         } content: {
             if tab == .ai {
-                Text("Notchwise runs on a free local model first. Every cloud AI you connect joins the assistant's waterfall: everyday asks start locally, harder asks start at the cloud AI you hand off to, and if an AI is unavailable or fails, the next one answers, with the local model last. Claude, ChatGPT and Gemini can use the plan you already pay for through their official apps, and every cloud AI takes your own API keys — as many as you like.")
+                Text("Notchwise runs on a free local model first. Every cloud AI you keep on joins the assistant's waterfall: everyday asks start locally, harder asks start at the cloud AI you hand off to, and if an AI is unavailable or fails, the next one answers, with the local model last. Each AI has its own switch here, so you can leave out any you don't want used. Claude, ChatGPT and Gemini can use the plan you already pay for through their official apps, and every cloud AI takes your own API keys — as many as you like.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 VOLocalAICard()
@@ -116,7 +116,12 @@ struct VOProviderCard: View {
                 }
             }
 
-            if mode == .subscription { subscriptionSection } else { VOAPIKeyList(provider: provider) }
+            if mode == .subscription { subscriptionSection             } else { VOAPIKeyList(provider: provider) }
+
+            VOToggleRow(title: "Use \(provider.displayName)",
+                        caption: "Off: left out of the assistant waterfall and dictation cleanup. Sign-in, keys and models stay saved.",
+                        isOn: Binding(get: { settings.isProviderEnabled(provider) },
+                                      set: { settings.setProviderEnabled(provider, $0) }))
 
             HStack(spacing: 10) {
                 Text("Model")

@@ -39,10 +39,17 @@ final class VOVocabularyMemory {
         }
     }
 
+    /// Whether learning is on, read straight from defaults: called from
+    /// background queues too.
+    private static var learningEnabled: Bool {
+        UserDefaults.standard.object(forKey: VOSettings.prefix + "vocabularyLearningEnabled") as? Bool ?? true
+    }
+
     // MARK: Learning
 
     /// Hears `written` as a word to know, more so the more it comes up.
     func learn(_ written: String, source: String, weight: Int = 1) {
+        guard Self.learningEnabled else { return }
         let trimmed = written.trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
         guard trimmed.count >= 2, trimmed.count <= 40, trimmed.rangeOfCharacter(from: .letters) != nil else { return }
         let key = Self.collapsed(trimmed)
@@ -63,6 +70,7 @@ final class VOVocabularyMemory {
     /// The names in what the person typed: words written with capitals past
     /// a sentence's first word, or mixed within a word, as in "MrBeast".
     func learnTyped(_ text: String) {
+        guard Self.learningEnabled else { return }
         for name in Self.names(in: text) { learn(name, source: "typed", weight: 2) }
     }
 
@@ -70,6 +78,7 @@ final class VOVocabularyMemory {
     /// each that the transcript said in other words is learned, as a word to
     /// know and as what those words mean.
     func learnSpellings(heard: String, answer: String) {
+        guard Self.learningEnabled else { return }
         let tokens = Self.tokens(heard)
         guard !tokens.isEmpty else { return }
         for name in Self.names(in: answer) {
@@ -98,6 +107,7 @@ final class VOVocabularyMemory {
     /// The apps here and the music in the Spotify library, read again a day
     /// after the last time.
     func refreshIfDue() {
+        guard Self.learningEnabled else { return }
         lock.lock()
         let due = Date().timeIntervalSince(store.refreshed) > 24 * 3600
         if due { store.refreshed = Date() }
@@ -129,6 +139,7 @@ final class VOVocabularyMemory {
     /// Words to listen for, the most used and most recent first: what was
     /// typed or settled on, then music and apps.
     func ranked(limit: Int, sources: Set<String>? = nil) -> [String] {
+        guard Self.learningEnabled else { return [] }
         lock.lock()
         let terms = Array(store.terms.values)
         lock.unlock()
@@ -148,7 +159,7 @@ final class VOVocabularyMemory {
     /// a word no dictionary knows that is a near spelling of a known name.
     @MainActor
     func correct(_ text: String) -> String {
-        guard !text.isEmpty else { return text }
+        guard Self.learningEnabled, !text.isEmpty else { return text }
         lock.lock()
         let replacements = store.replacements
         let terms = store.terms

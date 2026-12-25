@@ -146,6 +146,7 @@ final class VOProviderManager: ObservableObject {
     /// CLI, a signed-out account, no API key, or a local model not downloaded.
     /// Anything uncertain is tried, and the request itself says what is wrong.
     func unavailableReason(_ p: VOProviderID, model: String) -> String? {
+        if !settings.isProviderEnabled(p) { return "\(p.displayName) is turned off" }
         if p.isLocal {
             guard VOLocalModels.isInstalled else { return "Ollama isn't installed" }
             let lm = VOLocalModels.shared
@@ -167,7 +168,7 @@ final class VOProviderManager: ObservableObject {
     /// Boot a Claude process ahead of time when Claude handles dictation or the agent.
     func prewarmIfUseful() {
         let usesClaude = settings.agentProvider == .claude || settings.polishEngine == .claude
-        guard settings.keepClaudeWarm, usesClaude, settings.mode(for: .claude) == .subscription,
+        guard settings.isProviderEnabled(.claude), settings.keepClaudeWarm, usesClaude, settings.mode(for: .claude) == .subscription,
               let exe = VOCLIRunner.resolve("claude") else { return }
         let model = settings.cliModel(for: .claude)
         DispatchQueue.global(qos: .utility).async { VOClaudeWarmPool.shared.prewarm(executable: exe, model: model) }

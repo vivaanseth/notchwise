@@ -10,6 +10,8 @@ import Combine
 final class VODictationPillController {
     let panel: NSPanel
     private var bag = Set<AnyCancellable>()
+    private let settings = VOSettings.shared
+    private var state: VOPillState = .hidden
 
     init() {
         panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 80),
@@ -33,14 +35,32 @@ final class VODictationPillController {
             .receive(on: RunLoop.main)
             .sink { [weak self] state in
                 guard let self else { return }
+                self.state = state
                 if state == .listening || state == .handsFree { self.position() }
-                switch state {
-                case .handsFree, .message: self.panel.ignoresMouseEvents = false
-                default: self.panel.ignoresMouseEvents = true
-                }
-                self.panel.orderFrontRegardless()
+                self.applyVisibility()
             }
             .store(in: &bag)
+        settings.$showDictationPill
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.applyVisibility() }
+            .store(in: &bag)
+    }
+
+    /// The bar takes clicks only for the controls it shows (hands-free and
+    /// messages), and leaves the screen while dictation is hidden.
+    private var hasControls: Bool {
+        guard settings.showDictationPill else { return false }
+        if case .message = state { return true }
+        return state == .handsFree
+    }
+
+    private func applyVisibility() {
+        panel.ignoresMouseEvents = !hasControls
+        if state == .hidden || settings.showDictationPill {
+            panel.orderFrontRegardless()
+        } else {
+            panel.orderOut(nil)
+        }
     }
 
     func close() {
@@ -73,7 +93,10 @@ struct VOPillView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch d.state {
+        if d.state != .hidden && !settings.showDictationPill {
+            Color.clear.frame(width: 1, height: 1)
+        } else {
+            switch d.state {
         case .hidden:
             if settings.showIdlePill {
                 Capsule().fill(Color.black.opacity(0.6)).frame(width: 40, height: 7)
@@ -122,6 +145,7 @@ struct VOPillView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .onTapGesture { VOMainWindow.show(.apps) }
+            }
         }
     }
 

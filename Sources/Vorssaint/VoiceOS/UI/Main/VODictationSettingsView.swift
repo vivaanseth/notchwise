@@ -23,6 +23,7 @@ struct VODictationSettingsView: View {
     var body: some View {
         VOPageScaffold(title: "Dictation") {
             VOCard {
+                toggleRow("Use dictation", "Hold the key, speak, let go. Off: the key no longer listens and stays free for other apps; the Assistant key still works.", $settings.dictationEnabled)
                 VOCardHeader(symbol: "keyboard", title: "Shortcut", subtitle: "Hold the key, speak, let go. Your words land wherever the cursor is.") {
                     VOSegmentedPill(options: VODictationTrigger.allCases.map { ($0, $0.label) }, selection: $settings.dictationTrigger)
                 }
@@ -72,6 +73,7 @@ struct VODictationSettingsView: View {
                         .font(.caption).foregroundColor(Color.orange)
                 }
                 toggleRow("Double-tap for hands-free", "Tap the key twice to keep listening, tap once more to finish.", $settings.doubleTapHandsFree)
+                toggleRow("Show the bar while dictating", "The small waveform bar at the bottom of the screen while you dictate. Off hides it; dictation still works.", $settings.showDictationPill)
                 if settings.dictationTrigger == .fn {
                     HStack(spacing: 12) {
                         Image(systemName: "globe").foregroundColor(Color.secondary)
@@ -169,6 +171,7 @@ struct VODictationSettingsView: View {
                     }
                     .buttonStyle(.borderedProminent)
                 }
+                toggleRow("Learn names automatically", "Notchwise learns your apps, music and the names you type so they are spelled right. Off: it learns none and leaves your speech as heard; the dictionary above still applies.", $settings.vocabularyLearningEnabled)
             }
 
             VOCard {

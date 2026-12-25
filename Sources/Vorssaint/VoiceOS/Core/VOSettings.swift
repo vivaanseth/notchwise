@@ -27,6 +27,13 @@ final class VOSettings: ObservableObject {
     @Published var agentTrigger: VOAssistantTrigger { didSet { d.set(agentTrigger.rawValue, forKey: Self.prefix + "agentTrigger") } }
     @Published var doubleTapHandsFree: Bool { didSet { d.set(doubleTapHandsFree, forKey: Self.prefix + "doubleTapHandsFree") } }
 
+    // Feature switches: each part of the assistant can be left off on its own.
+    @Published var dictationEnabled: Bool { didSet { d.set(dictationEnabled, forKey: Self.prefix + "dictationEnabled") } }
+    @Published var assistantKeyEnabled: Bool { didSet { d.set(assistantKeyEnabled, forKey: Self.prefix + "assistantKeyEnabled") } }
+    @Published var showDictationPill: Bool { didSet { d.set(showDictationPill, forKey: Self.prefix + "showDictationPill") } }
+    @Published var memoryEnabled: Bool { didSet { d.set(memoryEnabled, forKey: Self.prefix + "memoryEnabled") } }
+    @Published var vocabularyLearningEnabled: Bool { didSet { d.set(vocabularyLearningEnabled, forKey: Self.prefix + "vocabularyLearningEnabled") } }
+
     var dictationCustomShortcut: GlobalShortcut? {
         GlobalShortcut(storageValue: customDictationShortcut)
     }
@@ -55,6 +62,7 @@ final class VOSettings: ObservableObject {
     @Published var capabilities: [String: Bool] { didSet { d.set(capabilities, forKey: Self.prefix + "capabilities") } }
 
     // Providers
+    @Published var providerEnabled: [String: Bool] { didSet { d.set(providerEnabled, forKey: Self.prefix + "providerEnabled") } }
     @Published var connectionModes: [String: String] { didSet { d.set(connectionModes, forKey: Self.prefix + "connectionModes") } }
     @Published var cliModels: [String: String] { didSet { d.set(cliModels, forKey: Self.prefix + "cliModels") } }
     @Published var apiModels: [String: String] { didSet { d.set(apiModels, forKey: Self.prefix + "apiModels") } }
@@ -85,6 +93,11 @@ final class VOSettings: ObservableObject {
         customDictationShortcut = d.string(forKey: Self.prefix + "customDictationShortcut") ?? ""
         agentTrigger = VOAssistantTrigger(rawValue: d.string(forKey: Self.prefix + "agentTrigger") ?? "") ?? .rightCommand
         doubleTapHandsFree = d.object(forKey: Self.prefix + "doubleTapHandsFree") as? Bool ?? true
+        dictationEnabled = d.object(forKey: Self.prefix + "dictationEnabled") as? Bool ?? true
+        assistantKeyEnabled = d.object(forKey: Self.prefix + "assistantKeyEnabled") as? Bool ?? true
+        showDictationPill = d.object(forKey: Self.prefix + "showDictationPill") as? Bool ?? true
+        memoryEnabled = d.object(forKey: Self.prefix + "memoryEnabled") as? Bool ?? true
+        vocabularyLearningEnabled = d.object(forKey: Self.prefix + "vocabularyLearningEnabled") as? Bool ?? true
 
         languageCode = d.string(forKey: Self.prefix + "languageCode") ?? (Locale.current.identifier.replacingOccurrences(of: "_", with: "-").hasPrefix("en") ? Locale.current.identifier.replacingOccurrences(of: "_", with: "-") : "en-US")
         // Whisper, when it is on this Mac, hears names and rare words far
@@ -123,6 +136,7 @@ final class VOSettings: ObservableObject {
         agentNaturalVoice = d.object(forKey: Self.prefix + "agentNaturalVoice") as? Bool ?? true
         capabilities = d.dictionary(forKey: Self.prefix + "capabilities") as? [String: Bool] ?? [:]
 
+        providerEnabled = d.dictionary(forKey: Self.prefix + "providerEnabled") as? [String: Bool] ?? [:]
         connectionModes = d.dictionary(forKey: Self.prefix + "connectionModes") as? [String: String] ?? [:]
         cliModels = d.dictionary(forKey: Self.prefix + "cliModels") as? [String: String] ?? ["claude": "haiku", "gemini": "gemini-2.5-flash"]
         apiModels = d.dictionary(forKey: Self.prefix + "apiModels") as? [String: String] ?? [:]
@@ -169,6 +183,12 @@ final class VOSettings: ObservableObject {
     func isEnabled(_ cap: VOAssistantCapability) -> Bool { capabilities[cap.rawValue] ?? true }
     func setEnabled(_ cap: VOAssistantCapability, _ on: Bool) { capabilities[cap.rawValue] = on }
 
+    /// Whether an AI may be used by the assistant and dictation cleanup.
+    /// Off keeps its sign-in, keys and models, and leaves it out of the
+    /// waterfall and dictation.
+    func isProviderEnabled(_ p: VOProviderID) -> Bool { providerEnabled[p.rawValue] ?? true }
+    func setProviderEnabled(_ p: VOProviderID, _ on: Bool) { providerEnabled[p.rawValue] = on }
+
     func mode(for p: VOProviderID) -> VOConnectionMode {
         guard p.supportsSubscription else { return .apiKey }
         return VOConnectionMode(rawValue: connectionModes[p.rawValue] ?? "") ?? .subscription
@@ -187,6 +207,7 @@ final class VOSettings: ObservableObject {
     }
 
     func addMemory(_ fact: String) {
+        guard memoryEnabled else { return }
         let f = fact.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !f.isEmpty, !memories.contains(where: { $0.caseInsensitiveCompare(f) == .orderedSame }) else { return }
         memories.append(f)

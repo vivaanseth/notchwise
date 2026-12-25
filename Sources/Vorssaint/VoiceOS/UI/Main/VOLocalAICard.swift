@@ -51,6 +51,11 @@ struct VOLocalAICard: View {
                 .font(.body).foregroundColor(Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
+            VOToggleRow(title: "Use Local AI",
+                        caption: "Off: Notchwise uses your connected cloud AIs only. Ollama and its models stay installed.",
+                        isOn: Binding(get: { settings.isProviderEnabled(.ollama) },
+                                      set: { settings.setProviderEnabled(.ollama, $0) }))
+
             HStack(spacing: 18) {
                 modelPicker("Assistant & edits", selection: $settings.localModel)
                 modelPicker("Dictation", selection: $settings.localDictationModel)
@@ -171,6 +176,10 @@ struct VOEscalationSettings: View {
                         Text("Hand off to").font(.caption.weight(.semibold)).foregroundColor(VOStyle.tertiary)
                         VODropdown(options: VOProviderID.allCases.filter { !$0.isLocal }.map { ($0, $0.displayName) },
                                    selection: $settings.escalationProvider, width: 150)
+                        if !settings.isProviderEnabled(settings.escalationProvider) {
+                            Text("Turned off in Apps")
+                                .font(.caption).foregroundColor(Color.orange)
+                        }
                     }
                     if settings.escalationProvider == .claude && settings.mode(for: .claude) == .subscription {
                         VStack(alignment: .leading, spacing: 6) {

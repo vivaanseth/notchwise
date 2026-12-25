@@ -44,7 +44,7 @@ struct VOAssistantSettingsView: View {
             }
 
             VOCard {
-                VOCardHeader(symbol: "cpu", title: "Assistant brain", subtitle: "Which AI answers when you hold \(settings.agentTrigger.label). Local is free and private; cloud AIs use your plan or your own API keys. Every connected AI joins a waterfall, so when one is unavailable or fails, the next one answers.") {
+                VOCardHeader(symbol: "cpu", title: "Assistant brain", subtitle: "Which AI answers when you hold \(settings.agentTrigger.label). Local is free and private; cloud AIs use your plan or your own API keys. Every AI you keep on joins a waterfall, so when one is unavailable or fails, the next one answers. Turn an AI off in Apps to leave it out.") {
                     Button("Manage") { VOMainWindow.show(.apps) }.buttonStyle(.bordered)
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
@@ -54,14 +54,16 @@ struct VOAssistantSettingsView: View {
                     VOEscalationSettings()
                 }
                 VOWaterfallOrderView()
+                toggleRow("Hold \(settings.agentTrigger.label) to talk", "Off: the key stays free for other apps' shortcuts. The assistant still answers when you type in the island.", $settings.assistantKeyEnabled)
                 HStack {
-                    Text("Hold to talk").font(.body)
+                    Text("Assistant key").font(.body)
                     Spacer()
                     VOSegmentedPill(options: VOAssistantTrigger.allCases.map { ($0, $0.label) }, selection: $settings.agentTrigger)
                 }
+                .opacity(settings.assistantKeyEnabled ? 1 : 0.55)
                 Text("Works while the island is open, so the key stays free for shortcuts everywhere else.")
                     .font(.caption).foregroundColor(Color.secondary)
-                if let note = VOHotkeyConflicts.note(for: settings.agentTrigger.keyCodes) {
+                if settings.assistantKeyEnabled, let note = VOHotkeyConflicts.note(for: settings.agentTrigger.keyCodes) {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption).foregroundColor(Color.orange)
                 }
@@ -69,6 +71,7 @@ struct VOAssistantSettingsView: View {
 
             VOCard {
                 VOCardHeader(symbol: "person", title: "About you", subtitle: "Your name and the things the assistant has learned about you from your conversations.")
+                toggleRow("Remember details about me", "The assistant can save facts you mention, like “my manager is Tommy”, and use them in later answers. Off: it saves none and uses none; your list below stays.", $settings.memoryEnabled)
                 HStack(spacing: 12) {
                     VOTextField(placeholder: "First name", text: $settings.firstName)
                     VOTextField(placeholder: "Last name", text: $settings.lastName)
@@ -166,6 +169,10 @@ struct VOAssistantSettingsView: View {
             VOToggle(isOn: Binding(get: { settings.isEnabled(cap) }, set: { settings.setEnabled(cap, $0) }))
         }
     }
+
+    private func toggleRow(_ title: String, _ sub: String, _ binding: Binding<Bool>) -> some View {
+        VOToggleRow(title: title, caption: sub, isOn: binding)
+    }
 }
 
 /// The order in which the assistant's AIs answer: what is tried for an
@@ -182,7 +189,7 @@ struct VOWaterfallOrderView: View {
             Text("Waterfall order").font(.caption.weight(.semibold)).foregroundStyle(VOStyle.tertiary)
             chainRow("Everyday asks", everyday)
             if harder != everyday { chainRow("Harder asks", harder) }
-            Text("The assistant reads the task first: everyday asks start at the local model, and harder asks (screen questions, long writing, careful reasoning) start at a cloud AI when hand-off is on. If an AI is unavailable or fails, the next one in line answers. AIs marked (unavailable) are skipped. The local model is the last resort, so a task always has a solution.")
+            Text("The assistant reads the task first: everyday asks start at the local model, and harder asks (screen questions, long writing, careful reasoning) start at a cloud AI when hand-off is on. If an AI is unavailable or fails, the next one in line answers. AIs marked (unavailable) are skipped, and an AI turned off in Apps is left out. The local model is the last resort, so a task always has a solution.")
                 .font(.caption).foregroundStyle(Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -204,6 +211,7 @@ struct VOWaterfallOrderView: View {
         stops.map { stop in
             let name = stop.provider.isLocal ? "Local" : stop.provider.displayName
             let base = stop.model.isEmpty ? name : "\(name) · \(stop.model)"
+            if !settings.isProviderEnabled(stop.provider) { return "\(base) (turned off)" }
             return providers.unavailableReason(stop.provider, model: stop.model) == nil ? base : "\(base) (unavailable)"
         }.joined(separator: "  →  ")
     }

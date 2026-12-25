@@ -49,6 +49,9 @@ struct VOWaterfallPreferences: Equatable {
     /// The number of requests one AI may answer for the assistant in a day
     /// before it steps out of the waterfall. The primary brain is never capped.
     var dailyLimit: Int
+    /// AIs the user turned off. They stay out of every waterfall, including
+    /// as the primary brain, the hand-off AI and the local last resort.
+    var disabledProviders: Set<VOProviderID> = []
 }
 
 /// Plans the order in which brains answer a request, top to bottom. The task
@@ -70,12 +73,17 @@ enum VOWaterfall {
         }
         // One AI's daily limit; the user's main brain is never capped. A
         // screen question only goes to a cloud AI whose model can see images.
+        // An AI turned off in Settings → Apps is never tried.
         func usable(_ p: VOProviderID, _ m: String) -> Bool {
+            if prefs.disabledProviders.contains(p) { return false }
             if p != prefs.primary, (prefs.todayRequests[p] ?? 0) >= prefs.dailyLimit { return false }
             if needs.needsScreen, !p.seesImages(model: m) { return false }
             return true
         }
         let local = VOWaterfallStop(provider: .ollama, model: prefs.localModel, reason: nil, role: .primary)
+        // The local model is the last resort even for a screen question it
+        // cannot see: it is left out only when the user turns it off.
+        let localAllowed = !prefs.disabledProviders.contains(.ollama)
 
         // The cloud hand-off for harder asks: first in line after local for an
         // everyday ask, and first overall for a harder one.
@@ -97,6 +105,8 @@ enum VOWaterfall {
         }
 
         if prefs.primary.isLocal {
+            // The local AI turned off: the cloud AIs answer alone.
+            guard localAllowed else { return clouds }
             // Harder asks start with the cloud AIs when escalation is on. With
             // it off, or for everyday asks, the local model starts; either way
             // every cloud AI stands behind it and local answers last.
@@ -115,7 +125,9 @@ enum VOWaterfall {
                                          reason: needs.prefersCloud ? taskReason : nil, role: .primary))
         }
         stops.append(contentsOf: clouds)
-        stops.append(VOWaterfallStop(provider: .ollama, model: prefs.localModel, reason: "fallback", role: .fallback))
+        if localAllowed {
+            stops.append(VOWaterfallStop(provider: .ollama, model: prefs.localModel, reason: "fallback", role: .fallback))
+        }
         return stops
     }
 }

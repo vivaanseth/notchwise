@@ -64,7 +64,7 @@ final class VODictationController: ObservableObject {
             VOSounds.start()
             state = handsFree ? .handsFree : .listening
             // Polishing with a local model: Ollama opens while the words are spoken.
-            VOLocalModels.shared.startAhead(if: settings.polishEngine == .ollama)
+            VOLocalModels.shared.startAhead(if: settings.polishEngine == .ollama && settings.isProviderEnabled(.ollama))
         } catch {
             show(.message(error.localizedDescription, isError: true))
         }
@@ -111,7 +111,9 @@ final class VODictationController: ObservableObject {
         let words = VOTextCleaner.wordCount(cleaned)
 
         // Short phrases don't need a model at all; the on-device cleanup is instant.
-        if let provider = settings.polishEngine.provider, words >= (provider.isLocal ? 6 : 2) {
+        // A cleanup AI turned off in Settings → Apps leaves the basic cleanup.
+        let polishProvider = settings.polishEngine.provider.flatMap { settings.isProviderEnabled($0) ? $0 : nil }
+        if let provider = polishProvider, words >= (provider.isLocal ? 6 : 2) {
             let style = settings.appAwareStyle ? VOAppStyle.detect(bundleID: ctx.bundleID, appName: ctx.appName, windowTitle: ctx.windowTitle) : .general
             do {
                 if provider.isLocal {
@@ -164,6 +166,12 @@ final class VODictationController: ObservableObject {
 
     private func runEdit(instruction: String, selection: String, ctx: VOFrontContext, duration: Double) async {
         var provider = settings.polishEngine.provider ?? settings.agentProvider
+        // The cleanup AI turned off: the assistant's AI edits instead when it can.
+        if !settings.isProviderEnabled(provider) { provider = settings.agentProvider }
+        guard settings.isProviderEnabled(provider) else {
+            show(.message("\(provider.displayName) is turned off — turn it on or pick another AI in Settings → Apps.", isError: true), for: 4)
+            return
+        }
         var model: String? = nil
         // Only very long selections justify the cloud model; everything else is edited locally.
         if provider.isLocal, selection.count > 2000, let target = VOBrainRouter.escalationTarget() {

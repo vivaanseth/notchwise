@@ -27,7 +27,8 @@ enum VOWaterfallTests {
         escalationModel: String = "haiku",
         requestsToday: [VOProviderID: Int] = [:],
         dailyLimit: Int = 25,
-        models: [VOProviderID: String] = VOWaterfallTests.chosenModels
+        models: [VOProviderID: String] = VOWaterfallTests.chosenModels,
+        disabled: Set<VOProviderID> = []
     ) -> VOWaterfallPreferences {
         VOWaterfallPreferences(
             primary: primary,
@@ -38,7 +39,8 @@ enum VOWaterfallTests {
             escalationProvider: escalationProvider,
             escalationModel: escalationModel,
             todayRequests: requestsToday,
-            dailyLimit: dailyLimit
+            dailyLimit: dailyLimit,
+            disabledProviders: disabled
         )
     }
 
@@ -97,6 +99,26 @@ enum VOWaterfallTests {
             suite.expect(seen.first?.reason == "needs to see your screen",
                          "a screen question says it needs to see the screen")
             suite.expect(seen.last?.provider == .ollama, "local still stands behind a screen question")
+        }
+
+        suite.run("A turned-off AI stays out of the waterfall") {
+            let everyday = VOTaskNeeds(escalationReason: nil, needsScreen: false)
+            let writing = VOTaskNeeds(escalationReason: "long writing", needsScreen: false)
+            let offClaude = VOWaterfall.plan(needs: everyday, prefs: prefs(disabled: [.claude]))
+            suite.expect(offClaude.map(\.provider) == [.ollama, .chatgpt, .gemini, .openrouter, .groq, .mistral],
+                         "a cloud AI turned off is left out of every chain: \(offClaude.map(\.provider))")
+            let offHandoff = VOWaterfall.plan(needs: writing, prefs: prefs(disabled: [.claude]))
+            suite.expect(offHandoff.map(\.provider) == [.chatgpt, .gemini, .openrouter, .groq, .mistral, .ollama],
+                         "harder asks start at the next cloud AI when the hand-off AI is turned off: \(offHandoff.map(\.provider))")
+            let offLocal = VOWaterfall.plan(needs: everyday, prefs: prefs(disabled: [.ollama]))
+            suite.expect(offLocal.map(\.provider) == [.claude, .chatgpt, .gemini, .openrouter, .groq, .mistral],
+                         "with local AI turned off, everyday asks start at the first cloud AI: \(offLocal.map(\.provider))")
+            let cloudBrainOff = VOWaterfall.plan(needs: everyday, prefs: prefs(primary: .chatgpt, primaryModel: "gpt-5-mini",
+                                                                           disabled: [.chatgpt]))
+            suite.expect(cloudBrainOff.map(\.provider) == [.claude, .gemini, .openrouter, .groq, .mistral, .ollama],
+                         "a turned-off main cloud brain is skipped like any other stop: \(cloudBrainOff.map(\.provider))")
+            let none = VOWaterfall.plan(needs: everyday, prefs: prefs(disabled: Set(VOProviderID.allCases)))
+            suite.expect(none.isEmpty, "with every AI turned off there are no stops, so no AI is asked")
         }
 
         suite.run("Waterfall always has a stop") {

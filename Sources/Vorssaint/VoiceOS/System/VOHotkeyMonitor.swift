@@ -82,6 +82,7 @@ final class VOHotkeyMonitor {
         if agentKeyDown { cancelAgentHold() }
         stopCustomTap()
         guard !monitors.isEmpty,
+              dictationTriggerEnabled(),
               settings.dictationTrigger == .custom,
               settings.dictationCustomShortcut != nil,
               AXIsProcessTrusted() else { return }
@@ -151,6 +152,7 @@ final class VOHotkeyMonitor {
         }
         let mods = GlobalShortcutModifiers(cgFlags: event.flags)
         if !isRepeat && shortcut.matches(keyCode: Int64(keyCode), modifiers: mods) {
+            guard dictationTriggerEnabled() || handsFree else { return Unmanaged.passUnretained(event) }
             handleDictationPress(keyCode: keyCode, isCustom: true)
             return nil
         }
@@ -181,6 +183,7 @@ final class VOHotkeyMonitor {
                triggersEnabled() || dictKeyDown || handsFree {
                 let mods = GlobalShortcutModifiers(eventFlags: e.modifierFlags)
                 if shortcut.matches(keyCode: Int64(e.keyCode), modifiers: mods) {
+                    guard dictationTriggerEnabled() || dictKeyDown || handsFree else { return false }
                     if !e.isARepeat {
                         handleDictationPress(keyCode: e.keyCode, isCustom: true)
                     }
@@ -203,6 +206,9 @@ final class VOHotkeyMonitor {
 
     /// Whether holding the dictation or assistant key starts listening.
     var triggersEnabled: () -> Bool = { true }
+    /// Whether a press of the dictation key may start listening. Off, the
+    /// key is the app's again and custom shortcuts pass through.
+    var dictationTriggerEnabled: () -> Bool = { true }
     /// Whether a press of the assistant key may start it, read as the key
     /// goes down. A press it refuses is not tracked, so letting go of the
     /// key does nothing either.
@@ -273,10 +279,6 @@ final class VOHotkeyMonitor {
     }
 
     private func handleDictationPress(keyCode: UInt16, isCustom: Bool) {
-        dictKeyDown = true
-        dictKeyCode = keyCode
-        dictUsesCustomKey = isCustom
-        dictPressedAt = Date()
         if handsFree {
             // A tap while hands-free ends the session.
             handsFree = false
@@ -287,6 +289,11 @@ final class VOHotkeyMonitor {
             onDictationStop?()
             return
         }
+        guard dictationTriggerEnabled() else { return }
+        dictKeyDown = true
+        dictKeyCode = keyCode
+        dictUsesCustomKey = isCustom
+        dictPressedAt = Date()
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.dictKeyDown else { return }
             self.dictStarted = true

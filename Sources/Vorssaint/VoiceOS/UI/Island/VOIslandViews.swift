@@ -153,11 +153,11 @@ private struct VOExpandedNotch: View {
                 }
                 .padding(.top, 10)
             }
-            if !checkIns.pending.isEmpty {
+            if settings.isEnabled(.checkIns), !checkIns.pending.isEmpty {
                 VOCheckInList(items: Array(checkIns.pending.prefix(3)), more: max(0, checkIns.pending.count - 3))
                     .padding(.top, agent.showsConversation ? 14 : 2)
             }
-            inputRow.padding(.top, agent.showsConversation || !checkIns.pending.isEmpty ? 14 : 2)
+            inputRow.padding(.top, agent.showsConversation || (settings.isEnabled(.checkIns) && !checkIns.pending.isEmpty) ? 14 : 2)
         }
         .padding(.horizontal, 8)
         .onChange(of: agent.focusToken) { _, _ in focused = true }
