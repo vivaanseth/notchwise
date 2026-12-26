@@ -169,7 +169,7 @@ final class AgentUsageStore {
             let old = records[position]
             let merged = old.tokens.merged(with: record.tokens)
             if merged == old.tokens {
-                if record.provider == .opencode {
+                if record.provider.isDatabaseBacked {
                     let newCost: Double?
                     let isReported: Bool
                     if record.reportedCost {
@@ -370,8 +370,8 @@ final class AgentUsageStore {
     var showsClaudeTurn: Bool { turns.values.contains { $0.provider == .claude } }
 
     /// What is kept between launches: every counter the logs gave, and none
-    /// of their text. OpenCode's database is read again at each launch, so
-    /// nothing it gave is kept.
+    /// of their text. OpenCode's and Freebuff's databases are read again at
+    /// each launch, so nothing they gave is kept.
     struct Saved: Equatable {
         struct Record: Equatable {
             let key: String
@@ -391,14 +391,14 @@ final class AgentUsageStore {
     var saved: Saved {
         var keys = [String](repeating: "", count: records.count)
         for (key, position) in index { keys[position] = key }
-        let kept = records.indices.filter { records[$0].provider != .opencode }.map {
+        let kept = records.indices.filter { !records[$0].provider.isDatabaseBacked }.map {
             Saved.Record(key: keys[$0], record: records[$0], billable: billables[$0], sources: sources[$0])
         }
         return Saved(records: kept,
                      limits: limits.values.sorted { $0.provider.rawValue < $1.provider.rawValue },
                      codexPlan: codexPlan, codexPlanObserved: codexPlanObserved,
-                     turns: turns.values.filter { $0.provider != .opencode }.sorted { $0.id < $1.id },
-                     waiting: waiting.values.filter { $0.provider != .opencode }.sorted { $0.id < $1.id })
+                     turns: turns.values.filter { !$0.provider.isDatabaseBacked }.sorted { $0.id < $1.id },
+                     waiting: waiting.values.filter { !$0.provider.isDatabaseBacked }.sorted { $0.id < $1.id })
     }
 
     convenience init(saved: Saved) {
@@ -475,7 +475,8 @@ struct AgentLogRoot: Equatable {
     static func all(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [AgentLogRoot] {
         [(AgentProvider.claude, ".claude/projects"), (.claude, ".config/claude/projects"),
          (.codex, ".codex/sessions"), (.codex, ".codex/archived_sessions"),
-         (.opencode, ".local/share/opencode"), (.copilot, ".copilot/session-state")].map { provider, path in
+         (.opencode, ".local/share/opencode"), (.copilot, ".copilot/session-state"),
+         (.freebuff, ".config/freebuff-desktop/projects")].map { provider, path in
             AgentLogRoot(provider: provider, url: canonical(home.appending(path: path, directoryHint: .isDirectory)))
         }
     }
@@ -498,6 +499,11 @@ struct AgentLogRoot: Equatable {
         let prefix = url.path + "/"
         guard path.hasPrefix(prefix) else { return false }
         if provider == .opencode { return path == url.appending(path: AgentOpenCodeReader.database).path }
+        if provider == .freebuff {
+            let parts = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
+            return parts.count == 2 && !parts[0].isEmpty && !parts[0].hasPrefix(".")
+                && parts[1] == AgentFreebuffReader.database
+        }
         guard path.hasSuffix(".jsonl") else { return false }
         guard provider == .copilot else { return true }
         let parts = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: false)
@@ -692,6 +698,7 @@ enum AgentLogReader {
     static func isLog(_ path: String) -> Bool {
         let name = (path as NSString).lastPathComponent
         if name == AgentOpenCodeReader.database || name == AgentOpenCodeReader.database + "-wal" { return true }
+        if name == AgentFreebuffReader.database || name == AgentFreebuffReader.database + "-wal" { return true }
         return path.hasSuffix(".jsonl")
     }
 
@@ -748,6 +755,18 @@ enum AgentLogReader {
                 }
                 continue
             }
+            // Freebuff Desktop keeps one database in each project's folder.
+            if root.provider == .freebuff {
+                let projects = (try? FileManager.default.contentsOfDirectory(
+                    at: root.url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+                for project in projects {
+                    let path = project.appending(path: AgentFreebuffReader.database).path
+                    if let modified = AgentFreebuffReader.modified(path), modified >= horizon {
+                        found.append((path, root.provider, modified, false))
+                    }
+                }
+                continue
+            }
             // A Copilot session can contain a complete workspace checkout,
             // databases and checkpoints. Its log has one fixed shallow path;
             // recursively walking the workspace can delay the first snapshot
@@ -778,6 +797,10 @@ enum AgentLogReader {
         guard shouldContinue() else { return }
         if cursor.provider == .opencode {
             AgentOpenCodeReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
+            return
+        }
+        if cursor.provider == .freebuff {
+            AgentFreebuffReader.readAppended(cursor, since: horizon, shouldContinue: shouldContinue, line: line)
             return
         }
         var info = stat()

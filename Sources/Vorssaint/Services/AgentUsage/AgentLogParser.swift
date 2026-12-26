@@ -65,9 +65,22 @@ struct AgentLogState: Equatable {
     var parentSession = ""
     /// OpenCode stores all sessions in one database, tracking per-session state.
     var openCodeSessions: [String: OpenCodeSessionState] = [:]
+    /// Freebuff Desktop stores all threads of a project in one database.
+    var freebuffSessions: [String: FreebuffSessionState] = [:]
     /// Claude's shell commands still waiting for their result, by tool call.
     /// They run on the Mac, so the turn goes on without the network.
     var runningCommands: Set<String> = []
+}
+
+/// Per-thread turn and model tracking for Freebuff Desktop databases.
+struct FreebuffSessionState: Equatable {
+    var project = ""
+    var model = ""
+    var turnOpen = false
+    /// Whether an assistant reply arrived since the prompt opened the turn.
+    var sawReply = false
+    /// The newest moment the thread's rows told of.
+    var lastActivity: Date?
 }
 
 /// Per-session turn and model tracking for OpenCode databases.
@@ -174,6 +187,12 @@ enum AgentLogParser {
     /// decoded; prompts, replies, reasoning and tool arguments are ignored.
     static func parseCopilot(_ line: Data, state: inout AgentLogState, now: Date) -> [AgentLogEntry] {
         CopilotReader().parse(line, state: &state, now: now)
+    }
+
+    // MARK: Freebuff Desktop
+
+    static func parseFreebuff(_ line: Data, state: inout AgentLogState, now: Date) -> [AgentLogEntry] {
+        FreebuffReader().parse(line, state: &state, now: now)
     }
 
     static func copilotEvent(_ type: String) -> Bool {

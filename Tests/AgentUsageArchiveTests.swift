@@ -275,7 +275,7 @@ enum AgentUsageArchiveTests {
         // must find its place there, or the archive would drop it without a
         // word while the restored cursors skip the lines that set it. A
         // property that is not kept between launches is listed here too, as
-        // is everything only OpenCode sets, since nothing of it is saved.
+        // is everything only OpenCode or Freebuff sets, since nothing of them is saved.
         func labels(_ value: Any) -> [String] { Mirror(reflecting: value).children.compactMap(\.label) }
         let sample = first.saved
         guard let sampleRecord = sample.records.first, let sampleLimits = sample.limits.first,
@@ -309,7 +309,7 @@ enum AgentUsageArchiveTests {
              ["session", "project", "model", "turnOpen", "sawUsageRecords", "lastTotal", "fast",
               "codexSubagent", "codexHeaderRead", "codexRoot", "codexTotalsSession",
               "copilotTotals", "copilotRequests", "copilotRequestModels", "copilotReportedRequests",
-              "copilotTurnID", "copilotFinalResponse", "parentSession", "openCodeSessions", "runningCommands"])
+              "copilotTurnID", "copilotFinalResponse", "parentSession", "openCodeSessions", "freebuffSessions", "runningCommands"])
         ]
         for layout in layouts {
             suite.expect(layout.stored == layout.written,

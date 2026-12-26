@@ -25,7 +25,10 @@ enum NotchKeyboardLightTests {
         for (key, value) in AppFeature.availabilityDefaults { defaults.set(value, forKey: key) }
         defaults.set(true, forKey: DefaultsKey.notchEnabled)
         defaults.set(false, forKey: DefaultsKey.brightnessControlEnabled)
-        suite.expect(NotchSupport.routes(.keyboardLight, in: defaults), "installed keyboard light notices start enabled")
+        suite.expect(!NotchSupport.routes(.keyboardLight, in: defaults),
+                     "keyboard light notices start off so macOS keeps its own feedback")
+        defaults.set(true, forKey: DefaultsKey.notchKeyboardLight)
+        suite.expect(NotchSupport.routes(.keyboardLight, in: defaults), "keyboard light notices can be turned on")
         defaults.set(false, forKey: DefaultsKey.notchKeyboardLight)
         suite.expect(!NotchSupport.routes(.keyboardLight, in: defaults), "keyboard light notices can be turned off")
         defaults.set(true, forKey: DefaultsKey.notchKeyboardLight)

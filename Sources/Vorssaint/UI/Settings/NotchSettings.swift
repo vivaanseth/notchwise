@@ -11,7 +11,7 @@ struct NotchSettings: View {
     @ObservedObject private var notch = NotchService.shared
     @ObservedObject private var router = SettingsRouter.shared
     @AppStorage(DefaultsKey.notchGesturesEnabled) private var gesturesEnabled = true
-    @AppStorage(DefaultsKey.notchKeyboardLight) private var keyboardLight = true
+    @AppStorage(DefaultsKey.notchKeyboardLight) private var keyboardLight = false
     @AppStorage(DefaultsKey.notchNotificationsEnabled) private var notificationsEnabled = true
     @AppStorage(DefaultsKey.notchDismissNativeNotifications) private var dismissNativeNotifications = false
     @AppStorage(DefaultsKey.notchTimerEnabled) private var timerEnabled = true
@@ -55,10 +55,10 @@ struct NotchSettings: View {
     @AppStorage(DefaultsKey.notchOpensFittingPage) private var opensFittingPage = true
     @AppStorage(DefaultsKey.notchHiddenModules) private var hidden = ""
     @AppStorage(DefaultsKey.notchModuleOrder) private var order = ""
-    @AppStorage(DefaultsKey.notchVolume) private var volume = true
+    @AppStorage(DefaultsKey.notchVolume) private var volume = false
     @AppStorage(DefaultsKey.notchInputSource) private var inputSource = true
-    @AppStorage(DefaultsKey.notchMicrophone) private var microphone = true
-    @AppStorage(DefaultsKey.notchBrightness) private var brightness = true
+    @AppStorage(DefaultsKey.notchMicrophone) private var microphone = false
+    @AppStorage(DefaultsKey.notchBrightness) private var brightness = false
     @AppStorage(DefaultsKey.notchBattery) private var battery = true
     @AppStorage(DefaultsKey.notchClipboard) private var clipboard = true
     @AppStorage(DefaultsKey.notchClipboardWindow) private var clipboardWindow = true

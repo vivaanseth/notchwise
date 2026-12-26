@@ -1881,11 +1881,14 @@ enum NotchTests {
         let enabledByDefault = [DefaultsKey.notchNotificationsEnabled, DefaultsKey.notchCameraEnabled,
                                 DefaultsKey.notchDownloadsEnabled,
                                 DefaultsKey.notchLyricsEnabled, DefaultsKey.notchQueueEnabled,
-                                DefaultsKey.notchKeyboardLight, DefaultsKey.notchMicrophone,
                                 DefaultsKey.notchAccessoriesEnabled, DefaultsKey.notchClipboard,
                                 DefaultsKey.notchCapture, DefaultsKey.notchTrackChange]
         suite.expect(enabledByDefault.allSatisfy { firstDefaults[$0] as? Bool == true },
                      "installed island sections and activity indicators start enabled")
+        suite.expect([DefaultsKey.notchVolume, DefaultsKey.notchBrightness,
+                      DefaultsKey.notchKeyboardLight, DefaultsKey.notchMicrophone]
+                        .allSatisfy { firstDefaults[$0] as? Bool == false },
+                     "volume, brightness, keyboard light and microphone keys keep the native macOS feedback by default")
         suite.expect(firstDefaults[DefaultsKey.notchLiveEqualizer] as? Bool == false,
                      "the live equalizer starts off because it asks for system audio recording")
         suite.expect(firstDefaults[DefaultsKey.notchAgentsEnabled] as? Bool == false,
@@ -2085,7 +2088,11 @@ enum NotchTests {
         defaults.set("music", forKey: DefaultsKey.notchHiddenModules)
         suite.expect(!NotchSupport.routes(.track, in: defaults), "a hidden music section announces no new song")
         defaults.set("", forKey: DefaultsKey.notchHiddenModules)
-        suite.expect(NotchSupport.routes(.microphone, in: defaults), "the microphone switch reports in the island by default")
+        suite.expect(!NotchSupport.routes(.microphone, in: defaults),
+                     "the microphone switch keeps the native feedback by default")
+        defaults.set(true, forKey: DefaultsKey.notchMicrophone)
+        suite.expect(NotchSupport.routes(.microphone, in: defaults),
+                     "the microphone switch reports in the island when turned on")
         defaults.set(false, forKey: DefaultsKey.notchMicrophone)
         suite.expect(!NotchSupport.routes(.microphone, in: defaults),
                      "turning microphone notices off keeps the switch's own confirmation")

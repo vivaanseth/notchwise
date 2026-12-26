@@ -18,6 +18,8 @@ struct NotchAgentsView: View {
     @AppStorage(DefaultsKey.notchAgentsCodex) private var codex = true
     @AppStorage(DefaultsKey.notchAgentsOpenCode) private var opencode = true
     @AppStorage(DefaultsKey.notchAgentsCopilot) private var copilot = true
+    @AppStorage(DefaultsKey.notchAgentsFreebuff) private var freebuff = true
+    @State private var freebuffFound = false
 
     private var text: NotchAgentStrings { FeatureStrings.notchAgents(l10n.language) }
     private var chosenPeriod: AgentPeriod { AgentPeriod(rawValue: period) ?? .today }
@@ -30,10 +32,15 @@ struct NotchAgentsView: View {
     }
 
     /// Only agents that left something on this Mac, or whose accounts were
-    /// added, get cards.
+    /// added, get cards. Freebuff is listed while its data folder exists,
+    /// because its cloud chats keep their usage off this Mac.
     private var providers: [AgentProvider] {
-        [claude ? AgentProvider.claude : nil, codex ? .codex : nil, opencode ? .opencode : nil, copilot ? .copilot : nil].compactMap { $0 }
-            .filter { usage.snapshot.seen.contains($0) || ($0 == .codex && !codexAccounts.isEmpty) }
+        [claude ? AgentProvider.claude : nil, codex ? .codex : nil, opencode ? .opencode : nil, copilot ? .copilot : nil,
+         freebuff ? .freebuff : nil].compactMap { $0 }
+            .filter {
+                usage.snapshot.seen.contains($0) || ($0 == .codex && !codexAccounts.isEmpty)
+                    || ($0 == .freebuff && freebuffFound)
+            }
     }
 
     private var rows: [[NotchAgentTile]] {
@@ -78,6 +85,7 @@ struct NotchAgentsView: View {
         .onAppear {
             usage.pageDidAppear(preview: preview)
             accounts.pageDidAppear(preview: preview)
+            freebuffFound = AgentLogRoot.all().contains { $0.provider == .freebuff && $0.exists }
         }
         .onDisappear {
             guard !preview else { return }
@@ -616,13 +624,20 @@ private struct NotchAgentLiveCard: View {
             NotchAgentGlyph(provider: provider, size: 9, working: false)
             Text(provider.displayName).font(.system(size: 10.5, weight: .medium))
             Spacer(minLength: 4)
-            Text(snapshot.lastActivity[provider].map {
-                $0.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))
-            } ?? text.idle)
+            Text(idleDetail(provider))
                 .font(.system(size: 9.5))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
+    }
+
+    /// Freebuff keeps cloud chats on its servers, so a Mac with no local
+    /// Freebuff usage says that instead of Idle.
+    private func idleDetail(_ provider: AgentProvider) -> String {
+        if let last = snapshot.lastActivity[provider] {
+            return last.formatted(.relative(presentation: .named, unitsStyle: .abbreviated).locale(locale))
+        }
+        return provider == .freebuff && !snapshot.seen.contains(provider) ? text.noLocalUsage : text.idle
     }
 }
 

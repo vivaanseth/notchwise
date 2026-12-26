@@ -5,13 +5,14 @@ import Combine
 import Foundation
 import Network
 
-/// Reads Claude Code, Codex and GitHub Copilot usage from local session logs, and
-/// OpenCode usage from its database, while the AI section is on, along with
-/// the plan limits the Claude app saves. The files are read where they are,
-/// incrementally, and nothing is copied or sent: only counters are kept, in
-/// memory and in the app's private folder so the next launch reads only what
-/// the agents wrote meanwhile. OpenCode's stay in memory only, and its
-/// database is read again at each launch. Claude Code checks account-wide
+/// Reads Claude Code, Codex and GitHub Copilot usage from local session logs,
+/// and OpenCode and Freebuff Desktop usage from their databases, while the
+/// AI section is on, along with the plan limits the Claude app saves. The
+/// files are read where they are, incrementally, and nothing is copied or
+/// sent: only counters are kept, in memory and in the app's private folder so
+/// the next launch reads only what the agents wrote meanwhile. What the
+/// databases gave stays in memory only, and they are read again at each
+/// launch. Claude Code checks account-wide
 /// limits through its own CLI, including use on other machines. The public
 /// price list is fetched only when the person keeps prices up to date.
 ///
@@ -334,19 +335,19 @@ final class AgentUsageService: ObservableObject {
         guard mark != savedMark else { return }
         // A log that started over while running still counts what its old
         // contents gave. Left out, the next launch reads it as rewritten.
-        // Nothing from OpenCode's database is saved. Its open replies and
-        // sessions live only in memory, so each launch reads it again.
-        let kept = cursors.values.filter { !$0.restarted && $0.provider != .opencode }
+        // Nothing from OpenCode's or Freebuff's database is saved. What they
+        // gave lives only in memory, so each launch reads them again.
+        let kept = cursors.values.filter { !$0.restarted && !$0.provider.isDatabaseBacked }
         let contents = AgentUsageArchive.Contents(providers: enabled, store: store.saved, cursors: kept.map(\.saved))
         if AgentUsageArchive.save(contents) { savedMark = mark }
     }
 
-    /// Changes whenever a log is read further, replaced or let go. OpenCode,
-    /// which is never saved, leaves it alone.
+    /// Changes whenever a log is read further, replaced or let go. An agent
+    /// whose database is never saved leaves it alone.
     private var progressMark: Int {
-        let records = store.records.reduce(0) { $1.provider == .opencode ? $0 : $0 + 1 }
+        let records = store.records.reduce(0) { $1.provider.isDatabaseBacked ? $0 : $0 + 1 }
         return cursors.values.reduce(records) { mark, cursor in
-            guard cursor.provider != .opencode else { return mark }
+            guard !cursor.provider.isDatabaseBacked else { return mark }
             var hasher = Hasher()
             hasher.combine(cursor.path)
             hasher.combine(cursor.offset)
@@ -416,9 +417,11 @@ final class AgentUsageService: ObservableObject {
         var changed = false
         for (path, cursor) in cursors
         where working.contains(path) || now.timeIntervalSince(cursor.modified) < window {
-            if cursor.provider == .opencode {
+            if cursor.provider.isDatabaseBacked {
                 // A database changes in place: its write-ahead log grows instead.
-                if let modified = AgentOpenCodeReader.modified(path), modified <= cursor.modified { continue }
+                let latest = cursor.provider == .opencode
+                    ? AgentOpenCodeReader.modified(path) : AgentFreebuffReader.modified(path)
+                if let modified = latest, modified <= cursor.modified { continue }
                 if read(path, provider: cursor.provider) { changed = true }
                 continue
             }
@@ -493,7 +496,7 @@ final class AgentUsageService: ObservableObject {
             guard !entries.isEmpty else { return }
             changed = true
             let isSubagent = provider == .opencode && !cursor.state.parentSession.isEmpty
-            let turnFile = provider == .opencode && !cursor.state.session.isEmpty ? "\(path)#\(cursor.state.session)" : path
+            let turnFile = provider.isDatabaseBacked && !cursor.state.session.isEmpty ? "\(path)#\(cursor.state.session)" : path
             let tracksTurns = isSubagent ? false : cursor.tracksTurns
             let parent = isSubagent ? "\(path)#\(cursor.state.parentSession)"
                 : cursor.parent ?? cursor.codexParent(among: cursors)
